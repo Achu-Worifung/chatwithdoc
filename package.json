@@ -13,7 +13,8 @@
     "db:generate": "pnpm --filter @chatwithdoc/db db:generate",
     "db:migrate": "pnpm --filter @chatwithdoc/db db:migrate",
     "db:seed": "pnpm --filter @chatwithdoc/db db:seed",
-    "db:studio": "pnpm --filter @chatwithdoc/db db:studio"
+    "db:studio": "pnpm --filter @chatwithdoc/db db:studio",
+    "load-test": "pnpm --filter @chatwithdoc/worker load-test"
   },
   "devDependencies": {
     "turbo": "^2.3.0",

@@ -6,7 +6,10 @@ import { processDocumentIngestion } from './processors/document-ingestion.proces
 
 const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
 
-const worker = new Worker(DOCUMENT_INGESTION_QUEUE, processDocumentIngestion, { connection });
+const worker = new Worker(DOCUMENT_INGESTION_QUEUE, processDocumentIngestion, {
+  connection,
+  concurrency: env.WORKER_CONCURRENCY,
+});
 
 worker.on('ready', () => {
   console.log(`[worker] connected to redis, waiting for jobs on "${DOCUMENT_INGESTION_QUEUE}"`);

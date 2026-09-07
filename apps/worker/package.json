@@ -7,7 +7,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node --env-file-if-exists=../../.env dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "load-test": "tsx --env-file-if-exists=../../.env scripts/load-test-ingestion.ts"
   },
   "dependencies": {
     "@chatwithdoc/db": "workspace:*",
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/pdf-parse": "^1.1.4",
+    "azurite": "^3.37.0",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
   }

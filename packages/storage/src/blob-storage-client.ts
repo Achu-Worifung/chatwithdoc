@@ -22,6 +22,20 @@ export class BlobStorageClient {
     });
   }
 
+  /**
+   * Direct backend upload (bypasses the SAS-URL browser upload flow) — used
+   * by the ingestion load-test script, which needs to seed fixture blobs
+   * from a trusted backend process rather than simulate a browser PUT.
+   */
+  async uploadBuffer(blobKey: string, data: Buffer, contentType: string): Promise<void> {
+    const blockBlobClient = this.containerClient.getBlockBlobClient(blobKey);
+    await blockBlobClient.upload(data, data.length, { blobHTTPHeaders: { blobContentType: contentType } });
+  }
+
+  async createContainerIfNotExists(): Promise<void> {
+    await this.containerClient.createIfNotExists();
+  }
+
   async downloadToBuffer(blobKey: string): Promise<Buffer> {
     const blockBlobClient = this.containerClient.getBlockBlobClient(blobKey);
     return blockBlobClient.downloadToBuffer();

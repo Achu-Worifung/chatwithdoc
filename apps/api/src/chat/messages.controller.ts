@@ -1,0 +1,68 @@
+import { Body, Controller, Param, Post, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import type { ChatStreamEvent } from '@chatwithdoc/shared-types';
+import type { User } from '@chatwithdoc/db';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ChatService } from './chat.service';
+import { CreateMessageDto } from './dto/create-message.dto';
+
+function writeEvent(res: Response, event: ChatStreamEvent): void {
+  res.write(`data: ${JSON.stringify(event)}\n\n`);
+}
+
+@Controller('conversations')
+export class MessagesController {
+  constructor(private readonly chatService: ChatService) {}
+
+  @Post(':id/messages')
+  async sendMessage(
+    @CurrentUser() user: User,
+    @Param('id') conversationId: string,
+    @Body() dto: CreateMessageDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    // Bypasses Nest's response pipeline (@Res()) to stream SSE over this POST
+    // — Nest's @Sse() decorator only supports GET. Exception filters don't
+    // apply here either, so every branch below must handle its own errors.
+    const conversation = await this.chatService.getOwnedConversation(user, conversationId);
+    const history = await this.chatService.getRecentMessages(conversationId);
+    await this.chatService.saveUserMessage(conversationId, dto.content);
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    const controller = new AbortController();
+    req.on('close', () => controller.abort());
+
+    let full = '';
+    try {
+      const chunks = await this.chatService.retrieveRelevantChunks(
+        user.id,
+        conversation.documentId,
+        dto.content,
+      );
+      const prompt = this.chatService.buildPrompt(chunks, history, dto.content);
+      for await (const delta of this.chatService.streamCompletion(prompt, controller.signal)) {
+        full += delta;
+        writeEvent(res, { type: 'delta', content: delta });
+      }
+      const saved = await this.chatService.saveAssistantMessage(
+        conversationId,
+        full,
+        chunks.map((c) => c.id),
+      );
+      writeEvent(res, { type: 'done', messageId: saved.id });
+    } catch (err) {
+      if (full.length > 0) {
+        await this.chatService.saveAssistantMessage(conversationId, full, []);
+      }
+      const message = err instanceof Error ? err.message : 'stream failed';
+      writeEvent(res, { type: 'error', message });
+    } finally {
+      res.end();
+    }
+  }
+}

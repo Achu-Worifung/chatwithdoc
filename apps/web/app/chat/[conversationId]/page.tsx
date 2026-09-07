@@ -1,0 +1,118 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import { useAuth } from '@clerk/nextjs';
+import type { MessageDto } from '@chatwithdoc/shared-types';
+import { useApiClient } from '@/lib/use-api-client';
+import { streamChatMessage } from '@/lib/chat-stream';
+
+interface DisplayMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export default function ChatPage() {
+  const { conversationId } = useParams<{ conversationId: string }>();
+  const api = useApiClient();
+  const { getToken } = useAuth();
+
+  const [messages, setMessages] = useState<DisplayMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    api
+      .get<MessageDto[]>(`/conversations/${conversationId}/messages`)
+      .then((history) => setMessages(history.map((m) => ({ id: m.id, role: m.role as 'user' | 'assistant', content: m.content }))))
+      .catch((err: Error) => setError(err.message));
+  }, [conversationId]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const handleSend = useCallback(async () => {
+    const content = input.trim();
+    if (!content || sending) return;
+
+    setInput('');
+    setSending(true);
+    setError(null);
+    setMessages((prev) => [...prev, { id: `local-user-${Date.now()}`, role: 'user', content }]);
+
+    const assistantId = `local-assistant-${Date.now()}`;
+    setMessages((prev) => [...prev, { id: assistantId, role: 'assistant', content: '' }]);
+
+    try {
+      const token = await getToken();
+      await streamChatMessage(conversationId, content, token, (event) => {
+        if (event.type === 'delta') {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + event.content } : m)),
+          );
+        } else if (event.type === 'error') {
+          setError(event.message);
+        }
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSending(false);
+    }
+  }, [input, sending, conversationId, getToken]);
+
+  return (
+    <main className="mx-auto flex h-screen max-w-2xl flex-col p-6">
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-lg font-semibold">Chat</h1>
+        <Link href="/documents" className="text-sm underline">
+          My documents
+        </Link>
+      </div>
+
+      <div className="flex-1 overflow-y-auto rounded-md border p-4">
+        {messages.map((m) => (
+          <div key={m.id} className={`mb-3 ${m.role === 'user' ? 'text-right' : 'text-left'}`}>
+            <span
+              className={`inline-block rounded-md px-3 py-2 text-sm ${
+                m.role === 'user' ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-900'
+              }`}
+            >
+              {m.content || (sending && m.role === 'assistant' ? '…' : '')}
+            </span>
+          </div>
+        ))}
+        <div ref={bottomRef} />
+      </div>
+
+      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+
+      <div className="mt-4 flex gap-2">
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              void handleSend();
+            }
+          }}
+          placeholder="Ask a question about this document…"
+          className="flex-1 rounded-md border px-3 py-2 text-sm"
+        />
+        <button
+          onClick={() => void handleSend()}
+          disabled={sending}
+          className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+        >
+          Send
+        </button>
+      </div>
+    </main>
+  );
+}

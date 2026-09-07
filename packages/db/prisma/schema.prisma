@@ -107,7 +107,7 @@ model Document {
   filename     String
   mimeType     String         @map("mime_type")
   sizeBytes    BigInt         @map("size_bytes")
-  s3Key        String         @map("s3_key")
+  blobKey      String         @map("blob_key")
   status       DocumentStatus @default(pending_upload)
   errorMessage String?        @map("error_message")
   pageCount    Int?           @map("page_count")

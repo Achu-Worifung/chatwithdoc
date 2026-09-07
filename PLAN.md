@@ -42,7 +42,7 @@ This document is the plan to hand to an implementation agent in phases; no code 
                        ▼                       ▼                       ▼
              ┌──────────────────┐   ┌──────────────────┐   ┌──────────────────────┐
              │  Object storage   │   │  Redis (queue +   │   │  OpenAI API           │
-             │  S3-compatible    │   │  cache, BullMQ)    │   │  (chat + embeddings)  │
+             │  Azure Blob        │   │  cache, BullMQ)    │   │  (chat + embeddings)  │
              │  (raw doc files)  │   └────────┬───────────┘   └───────────────────────┘
              └──────────────────┘             │
                                                ▼
@@ -53,9 +53,9 @@ This document is the plan to hand to an implementation agent in phases; no code 
                                     └──────────────────────┘
 ```
 
-- Frontend and backend are fully decoupled — the frontend never talks to Postgres/S3/OpenAI directly; it only calls the backend REST API over HTTPS with a bearer JWT.
-- The backend is the single trust boundary: validates JWTs, enforces tenant isolation, enforces usage/plan limits, and is the only thing talking to Postgres, S3, Redis, OpenAI, and Stripe.
-- Document upload is synchronous only for the file transfer (backend issues a pre-signed S3 URL); parsing/chunking/embedding is asynchronous via a job queue so large files don't block HTTP requests.
+- Frontend and backend are fully decoupled — the frontend never talks to Postgres/Azure Blob Storage/OpenAI directly; it only calls the backend REST API over HTTPS with a bearer JWT.
+- The backend is the single trust boundary: validates JWTs, enforces tenant isolation, enforces usage/plan limits, and is the only thing talking to Postgres, Azure Blob Storage, Redis, OpenAI, and Stripe.
+- Document upload is synchronous only for the file transfer (backend issues an Azure Blob SAS upload URL); parsing/chunking/embedding is asynchronous via a job queue so large files don't block HTTP requests.
 - Chat requests are synchronous but streamed (Server-Sent Events) from backend → frontend, with the backend itself streaming from OpenAI → client for low latency.
 - Stripe webhooks land on the backend and are the sole source of truth for plan/entitlement updates — never trust client-reported plan state.
 
@@ -70,13 +70,13 @@ This document is the plan to hand to an implementation agent in phases; no code 
 | Database | **PostgreSQL** (Neon, serverless w/ branching) | Relational integrity where correctness matters most (billing, usage), mature tooling, and doubles as the vector store. |
 | ORM | **Prisma** | Best migration ergonomics for a small team, type-safe client matching the TS backend. |
 | Vector store | **pgvector on the same Postgres instance** (not a separate vector DB) | Keeps chunk metadata (doc_id, user_id, page) and embeddings in one row — tenant filtering is a single SQL query, and deleting a document deletes its vectors in the same transaction. Fast enough via HNSW/IVFFlat indexing at SaaS-MVP scale. Revisit a dedicated store (Qdrant/Pinecone) only if vector volume/QPS outgrows it later — the retrieval logic is isolated to one service so the swap is contained. |
-| Object storage | **S3-compatible** (Cloudflare R2, or AWS S3) | Standard for raw file storage; pre-signed URLs let the browser upload directly, bypassing the backend for large file bytes. |
+| Object storage | **Azure Blob Storage** | Standard for raw file storage; SAS (Shared Access Signature) URLs let the browser upload directly to a block blob, bypassing the backend for large file bytes — same role a pre-signed S3 URL plays, via `@azure/storage-blob`'s `generateSasUrl`. (Originally planned as S3-compatible/Cloudflare R2; switched to Azure Blob Storage during Phase 1 implementation.) |
 | Auth | **Clerk** | Issues short-lived JWTs (RS256) verifiable statelessly by any backend via Clerk's JWKS — works cleanly with a separate NestJS backend, unlike NextAuth/Auth.js which assumes a Next.js server runtime holding sessions. Ships prebuilt sign-in/sign-up/user-profile components (saves frontend build time) and has an "organizations" primitive that maps naturally onto a future Team tier. (Alternatives considered: Auth0 — pricier/heavier; Supabase Auth — ties auth conceptually to Supabase's Postgres.) |
 | Job queue | **BullMQ + Redis** | Ingestion (download → parse → chunk → embed → upsert) needs retries/backoff and concurrency caps so bursts don't blow OpenAI rate limits. Workers run as a separate deployable process so ingestion load never starves chat latency. |
 | AI provider | **OpenAI**, end-to-end | Chat: `gpt-4.1-mini`/`gpt-4o-mini` class by default, with an upgrade path to a larger model per plan tier. Embeddings: `text-embedding-3-small` (1536 dims). Single provider avoids embedding-space mismatches. **Note on RAG quality**: if grounding/hallucination issues resurface once this is live (a common complaint with GPT-class models on strict "answer only from context" tasks), the two highest-leverage fixes — in priority order — are (1) add a rerank step (e.g. Cohere Rerank or a cross-encoder) over the top-K pgvector results before they hit the prompt, since bad answers are very often a retrieval-precision problem rather than a generation-model problem, and (2) swap just the generation step to Claude (Anthropic), which tends to follow strict grounding instructions more reliably, while keeping OpenAI for embeddings. The retrieval/generation split in `chat.service.ts` (see §8) is deliberately isolated so either change can be made later without touching the rest of the pipeline. |
 | Payments | **Stripe** — Checkout + Billing Portal + Webhooks | Standard, minimal custom UI, handles proration/cancellation/dunning out of the box. |
-| Hosting | Frontend → **Vercel**. Backend API + worker → **Render or Fly.io** (containerized, deployed separately so they scale independently). DB → **Neon**. Redis → **Upstash**. Object storage → **Cloudflare R2**. | Minimal ops for a small team while staying production-grade and independently scalable per component. |
-| Monorepo | **Turborepo**: `apps/web`, `apps/api`, `apps/worker`, `packages/db` (Prisma schema, shared by api+worker), `packages/shared-types` | One repo, independent deploys, no schema/type duplication between API and worker. |
+| Hosting | Frontend → **Vercel**. Backend API + worker → **Render or Fly.io** (containerized, deployed separately so they scale independently). DB → **Neon**. Redis → **Upstash**. Object storage → **Azure Blob Storage**. | Minimal ops for a small team while staying production-grade and independently scalable per component. |
+| Monorepo | **Turborepo**: `apps/web`, `apps/api`, `apps/worker`, `packages/db` (Prisma schema, shared by api+worker), `packages/shared-types`, `packages/storage` (Azure Blob client + blob-key convention, shared by api+worker) | One repo, independent deploys, no schema/type/storage-key duplication between API and worker. |
 
 ---
 
@@ -90,10 +90,10 @@ This document is the plan to hand to an implementation agent in phases; no code 
 5. On first authenticated call, backend lazily upserts a row in the local `users` table keyed by `clerk_user_id`, defaulting to the Free plan — Clerk stays the identity source of truth; Postgres holds app-domain data that everything else (documents, conversations, subscriptions) foreign-keys against. A Clerk `user.created`/`user.deleted` webhook can keep this in sync proactively too.
 
 ### 3.2 Document Upload → Ingestion Pipeline
-1. `POST /documents` (filename/mime/size) → backend checks plan limits (doc count, storage quota) → creates a `documents` row (`status = pending_upload`) → returns a pre-signed S3 PUT URL.
-2. Frontend uploads the file directly to S3 with that URL.
+1. `POST /documents` (filename/mime/size) → backend checks plan limits (doc count, storage quota) → creates a `documents` row (`status = pending_upload`) → returns an Azure Blob SAS PUT URL.
+2. Frontend uploads the file directly to Azure Blob Storage with that URL (requires the `x-ms-blob-type: BlockBlob` header).
 3. `POST /documents/:id/confirm` → backend flips status to `uploaded`, enqueues a BullMQ `ingest-document` job.
-4. Worker: download from S3 → parse text (PDF via `pdf-parse`/`pdfjs`, DOCX via `mammoth`, plaintext passthrough) → chunk (~500–1000 tokens, overlap, page metadata retained) → batch-embed via OpenAI → insert into `document_chunks` (text + vector + metadata) in a transaction → set `documents.status = ready` (or `failed` with retry/backoff via BullMQ).
+4. Worker: download from Azure Blob Storage → parse text (PDF via `pdf-parse`/`pdfjs`, DOCX via `mammoth`, plaintext passthrough) → chunk (~500–1000 tokens, overlap, page metadata retained) → batch-embed via OpenAI → insert into `document_chunks` (text + vector + metadata) in a transaction → set `documents.status = ready` (or `failed` with retry/backoff via BullMQ).
 5. Frontend polls `GET /documents/:id` (or SSE) to show "Processing…" → "Ready".
 
 ### 3.3 Chat (RAG)
@@ -130,7 +130,7 @@ subscriptions        (id, user_id fk unique, plan_id fk, stripe_customer_id,
                        cancel_at_period_end, timestamps)
 usage_counters       (id, user_id fk, period_start, period_end, messages_used,
                        documents_count, storage_bytes_used; unique(user_id, period_start))
-documents            (id, user_id fk, filename, mime_type, size_bytes, s3_key,
+documents            (id, user_id fk, filename, mime_type, size_bytes, blob_key,
                        status, error_message, page_count, timestamps)
 document_chunks      (id, document_id fk, user_id fk [denormalized for fast filtering],
                        chunk_index, content, page_number, embedding vector(1536),
@@ -162,11 +162,11 @@ SSE is preferred over WebSockets for chat streaming — traffic is one long serv
 
 - **Tenant isolation**: every query on `documents`/`document_chunks`/`conversations`/`messages` filters by the `user_id` from the verified JWT, never a client-supplied field — enforced centrally (base repository/interceptor pattern), with Postgres Row-Level Security as defense-in-depth later.
 - **JWT verification**: Clerk JWKS, checked `exp`/`iss`/`aud`; only the Clerk publishable key ships to the frontend.
-- **Object storage isolation**: S3 keys namespaced `{userId}/{documentId}/original.ext`; pre-signed URLs scoped to a single key, short expiry.
+- **Object storage isolation**: Azure blob keys namespaced `{userId}/{documentId}/original.ext`; SAS upload URLs scoped to a single blob key, short expiry.
 - **Rate limiting**: per-user/per-IP (`@nestjs/throttler` + Redis), especially on upload and chat endpoints to bound OpenAI cost exposure.
 - **Secrets**: OpenAI/Stripe secret keys live only in backend/worker env, never the frontend; use the hosting platform's secrets manager in production; Stripe webhook signature verified on every event.
 - **Input validation**: strict mime/size checks before issuing pre-signed URLs (enforce the plan's `max_doc_size_bytes`); DTO validation (`class-validator`) on all endpoints.
-- **Data at rest**: S3 SSE encryption, managed Postgres encryption at rest; consider a delete-on-cancel retention policy.
+- **Data at rest**: Azure Storage encryption at rest (enabled by default), managed Postgres encryption at rest; consider a delete-on-cancel retention policy.
 - **CORS**: backend allows only known frontend origin(s); bearer-token auth avoids cookie CSRF concerns.
 - **Observability**: structured logs correlated by `user_id`/`request_id`, Sentry on both apps to catch cross-tenant bugs early.
 
@@ -175,7 +175,7 @@ SSE is preferred over WebSockets for chat streaming — traffic is one long serv
 ## 7. Suggested Build Order
 
 - **Phase 0 — Scaffolding**: Turborepo (`apps/web`, `apps/api`, `apps/worker`, `packages/db`, `packages/shared-types`); local docker-compose (Postgres+pgvector, Redis); CI skeleton (lint/typecheck/build).
-- **Phase 1 — Auth + Upload + Basic Chat** (no billing/limits yet): Clerk wired end-to-end; `users` table; upload flow + S3; ingestion worker (parse→chunk→embed→store); single-document chat with streamed OpenAI completion. Goal: a logged-in user uploads a PDF and asks questions about it, start to finish.
+- **Phase 1 — Auth + Upload + Basic Chat** (no billing/limits yet): Clerk wired end-to-end; `users` table; upload flow + Azure Blob Storage; ingestion worker (parse→chunk→embed→store); single-document chat with streamed OpenAI completion. Goal: a logged-in user uploads a PDF and asks questions about it, start to finish.
 - **Phase 2 — RAG Quality + Chat History**: `conversations`/`messages` persistence, full chat UI with source citations, multi-document conversations, chunking/prompt tuning, ingestion failure/retry UX.
 - **Phase 3 — Stripe Billing + Usage Limits**: `plans`/`subscriptions`/`usage_counters`, pricing page, Checkout + Billing Portal, full webhook handler, `EntitlementsService` enforcement on upload/chat, usage meter UI.
 - **Phase 4 — Hardening & Deploy**: rate limiting, RLS, Sentry, load-testing the ingestion pipeline and BullMQ concurrency vs. OpenAI rate limits, production deploy (Vercel/Render-or-Fly/Neon/Upstash/R2), staging env with Stripe+Clerk test modes, `.env.example` + onboarding docs.
@@ -189,7 +189,7 @@ Each phase is independently shippable/demoable, so it can be handed to an implem
 Since the repo is empty, these anchor the whole architecture and should exist before anything else is built on top of them:
 
 - `packages/db/prisma/schema.prisma` — the canonical data model (§4 above); everything else depends on it.
-- `apps/api/src/documents/ingestion.processor.ts` — the BullMQ parse→chunk→embed→upsert pipeline; core of ingestion/RAG quality.
+- `apps/worker/src/processors/document-ingestion.processor.ts` — the BullMQ parse→chunk→embed→upsert pipeline; core of ingestion/RAG quality. (Lives in the standalone `apps/worker` process, not `apps/api` — corrected during Phase 1 implementation to match the rest of this doc's architecture.)
 - `apps/api/src/chat/chat.service.ts` — retrieval + prompt assembly + OpenAI streaming; core of answer quality. Keep retrieval (vector search / future rerank step) and generation (the OpenAI call) as clearly separated internal methods, so either can be swapped independently later (see the RAG quality note in §2).
 - `apps/api/src/billing/stripe-webhook.controller.ts` — sole writer of subscription/plan truth; billing correctness hinges on this.
 - `apps/api/src/common/guards/clerk-auth.guard.ts` and `entitlements.guard.ts` — the tenant-isolation and usage-limit enforcement chokepoint every protected route runs through.

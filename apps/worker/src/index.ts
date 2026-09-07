@@ -1,17 +1,8 @@
-import { Worker, type Job } from 'bullmq';
+import { Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import { DOCUMENT_INGESTION_QUEUE } from '@chatwithdoc/shared-types';
 import { env } from './env';
-
-/**
- * Phase 0: a no-op processor that just proves the worker can connect to Redis
- * and receive jobs. Phase 1 replaces this body with the real ingestion
- * pipeline (download from S3 -> parse -> chunk -> embed -> upsert), per
- * PLAN.md §3.2 and §8 (apps/api/src/documents/ingestion.processor.ts).
- */
-async function processDocumentIngestion(job: Job): Promise<void> {
-  console.log(`[worker] received job ${job.id} on ${DOCUMENT_INGESTION_QUEUE}:`, job.data);
-}
+import { processDocumentIngestion } from './processors/document-ingestion.processor';
 
 const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
 
@@ -23,6 +14,10 @@ worker.on('ready', () => {
 
 worker.on('error', (err) => {
   console.error('[worker] error:', err);
+});
+
+worker.on('failed', (job, err) => {
+  console.error(`[worker] job ${job?.id} failed:`, err.message);
 });
 
 async function shutdown(): Promise<void> {

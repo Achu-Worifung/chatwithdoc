@@ -1,8 +1,13 @@
 import { Module } from '@nestjs/common';
+import { StorageModule } from '../storage/storage.module';
+import { IngestionQueueModule } from '../queue/ingestion-queue.module';
+import { DocumentsController } from './documents.controller';
+import { DocumentsService } from './documents.service';
 
-/**
- * Placeholder — Phase 1 adds the upload/confirm/list/delete endpoints and the
- * BullMQ enqueue call described in PLAN.md §3.2 here.
- */
-@Module({})
+@Module({
+  imports: [StorageModule, IngestionQueueModule],
+  controllers: [DocumentsController],
+  providers: [DocumentsService],
+  exports: [DocumentsService],
+})
 export class DocumentsModule {}

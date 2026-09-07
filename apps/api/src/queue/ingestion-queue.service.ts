@@ -1,0 +1,32 @@
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Queue } from 'bullmq';
+import IORedis from 'ioredis';
+import { DOCUMENT_INGESTION_QUEUE } from '@chatwithdoc/shared-types';
+import type { Env } from '../config/env.validation';
+
+@Injectable()
+export class IngestionQueueService implements OnModuleDestroy {
+  private readonly connection: IORedis;
+  private readonly queue: Queue;
+
+  constructor(config: ConfigService<Env, true>) {
+    this.connection = new IORedis(config.get('REDIS_URL', { infer: true }), {
+      maxRetriesPerRequest: null,
+    });
+    this.queue = new Queue(DOCUMENT_INGESTION_QUEUE, { connection: this.connection });
+  }
+
+  async enqueueIngestion(documentId: string): Promise<void> {
+    await this.queue.add(
+      'ingest',
+      { documentId },
+      { attempts: 3, backoff: { type: 'exponential', delay: 5000 } },
+    );
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.queue.close();
+    await this.connection.quit();
+  }
+}

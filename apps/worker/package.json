@@ -12,11 +12,16 @@
   "dependencies": {
     "@chatwithdoc/db": "workspace:*",
     "@chatwithdoc/shared-types": "workspace:*",
+    "@chatwithdoc/storage": "workspace:*",
     "bullmq": "^5.34.0",
-    "ioredis": "^5.4.1"
+    "ioredis": "^5.4.1",
+    "mammoth": "^1.9.0",
+    "openai": "^4.77.0",
+    "pdf-parse": "^1.1.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@types/pdf-parse": "^1.1.4",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
   }

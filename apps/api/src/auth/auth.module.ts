@@ -1,8 +1,13 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ClerkAuthGuard } from '../common/guards/clerk-auth.guard';
+import { UsersService } from './users.service';
 
-/**
- * Placeholder — Phase 1 wires Clerk JWT verification (ClerkAuthGuard) and the
- * lazy user-provisioning flow described in PLAN.md §3.1 here.
- */
-@Module({})
+@Module({
+  providers: [
+    UsersService,
+    { provide: APP_GUARD, useClass: ClerkAuthGuard },
+  ],
+  exports: [UsersService],
+})
 export class AuthModule {}

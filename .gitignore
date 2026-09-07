@@ -30,3 +30,6 @@ pnpm-debug.log*
 # misc
 .DS_Store
 coverage/
+
+# local Redis snapshot (written by redis-server in the repo root during dev)
+dump.rdb

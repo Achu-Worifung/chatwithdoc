@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { CreateDocumentResponse, DocumentDto } from '@chatwithdoc/shared-types';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { User } from '@chatwithdoc/db';
@@ -9,6 +10,7 @@ import { CreateDocumentDto } from './dto/create-document.dto';
 export class DocumentsController {
   constructor(private readonly documentsService: DocumentsService) {}
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post()
   create(@CurrentUser() user: User, @Body() dto: CreateDocumentDto): Promise<CreateDocumentResponse> {
     return this.documentsService.create(user, dto);

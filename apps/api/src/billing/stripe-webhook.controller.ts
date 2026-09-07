@@ -1,11 +1,15 @@
 import { Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type Stripe from 'stripe';
 import { Public } from '../common/decorators/public.decorator';
 import { StripeService } from './stripe.service';
 import { StripeWebhookService } from './stripe-webhook.service';
 
+// Signature verification is already the security boundary here — don't risk
+// dropping Stripe's retries by rate-limiting this endpoint.
+@SkipThrottle()
 @Controller('webhooks/stripe')
 export class StripeWebhookController {
   constructor(

@@ -1,4 +1,5 @@
 import { Body, Controller, HttpException, Param, Post, Req, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type { ChatStreamEvent } from '@chatwithdoc/shared-types';
 import type { Conversation, User } from '@chatwithdoc/db';
@@ -18,6 +19,7 @@ export class MessagesController {
     private readonly entitlements: EntitlementsService,
   ) {}
 
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post(':id/messages')
   async sendMessage(
     @CurrentUser() user: User,

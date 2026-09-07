@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module';
 import { DocumentsModule } from './documents/documents.module';
 import { ChatModule } from './chat/chat.module';
 import { BillingModule } from './billing/billing.module';
+import { RateLimitModule } from './rate-limit/rate-limit.module';
 
 @Module({
   imports: [
@@ -20,7 +21,11 @@ import { BillingModule } from './billing/billing.module';
     }),
     PrismaModule,
     HealthModule,
+    // AuthModule's ClerkAuthGuard is a global APP_GUARD registered here
+    // first, so it runs and populates request.user before RateLimitModule's
+    // guard (Nest resolves multiple APP_GUARDs in registration order).
     AuthModule,
+    RateLimitModule,
     DocumentsModule,
     ChatModule,
     BillingModule,

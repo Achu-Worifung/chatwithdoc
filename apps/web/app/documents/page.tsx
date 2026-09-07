@@ -8,7 +8,7 @@ import type {
   CreateDocumentResponse,
   DocumentDto,
 } from '@chatwithdoc/shared-types';
-import { useApiClient } from '@/lib/use-api-client';
+import { isLimitExceededError, useApiClient } from '@/lib/use-api-client';
 
 const ALLOWED_MIME_TYPES = [
   'application/pdf',
@@ -27,6 +27,7 @@ export default function DocumentsPage() {
   const [uploading, setUploading] = useState(false);
   const [retryingIds, setRetryingIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const [limitExceeded, setLimitExceeded] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
@@ -62,6 +63,7 @@ export default function DocumentsPage() {
 
     setUploading(true);
     setError(null);
+    setLimitExceeded(false);
     try {
       const createReq: CreateDocumentRequest = {
         filename: file.name,
@@ -90,6 +92,7 @@ export default function DocumentsPage() {
       void pollUntilSettled(documentId);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      setLimitExceeded(isLimitExceededError(err));
     } finally {
       setUploading(false);
     }
@@ -141,6 +144,9 @@ export default function DocumentsPage() {
           <Link href="/chat" className="text-sm underline">
             Conversations
           </Link>
+          <Link href="/billing" className="text-sm underline">
+            Billing
+          </Link>
           <Link href="/" className="text-sm underline">
             Home
           </Link>
@@ -158,7 +164,19 @@ export default function DocumentsPage() {
         </button>
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p className="text-sm text-red-600">
+          {error}
+          {limitExceeded && (
+            <>
+              {' — '}
+              <Link href="/pricing" className="underline">
+                upgrade your plan
+              </Link>
+            </>
+          )}
+        </p>
+      )}
 
       <ul className="flex flex-col gap-2">
         {documents.map((doc) => (

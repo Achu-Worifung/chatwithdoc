@@ -6,6 +6,7 @@ import type { Document, User } from '@chatwithdoc/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { AzureBlobService } from '../storage/azure-blob.service';
 import { IngestionQueueService } from '../queue/ingestion-queue.service';
+import { EntitlementsService } from '../billing/entitlements.service';
 import type { CreateDocumentDto } from './dto/create-document.dto';
 
 function toDto(document: Document): DocumentDto {
@@ -28,24 +29,30 @@ export class DocumentsService {
     private readonly prisma: PrismaService,
     private readonly azureBlob: AzureBlobService,
     private readonly ingestionQueue: IngestionQueueService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   async create(user: User, dto: CreateDocumentDto): Promise<CreateDocumentResponse> {
     const documentId = randomUUID();
     const ext = getFileExtension(dto.mimeType);
     const blobKey = buildDocumentBlobKey(user.id, documentId, ext);
+    // Pure local signing, no network call — safe to do before the
+    // entitlement check without wasting an Azure round-trip on a rejection.
     const uploadUrl = await this.azureBlob.generateUploadUrl(blobKey, dto.mimeType);
 
-    const document = await this.prisma.client.document.create({
-      data: {
-        id: documentId,
-        userId: user.id,
-        filename: dto.filename,
-        mimeType: dto.mimeType,
-        sizeBytes: dto.sizeBytes,
-        blobKey,
-        status: 'pending_upload',
-      },
+    const document = await this.prisma.client.$transaction(async (tx) => {
+      await this.entitlements.assertCanUploadDocument(tx, user, dto.sizeBytes);
+      return tx.document.create({
+        data: {
+          id: documentId,
+          userId: user.id,
+          filename: dto.filename,
+          mimeType: dto.mimeType,
+          sizeBytes: dto.sizeBytes,
+          blobKey,
+          status: 'pending_upload',
+        },
+      });
     });
 
     return { documentId: document.id, uploadUrl };
@@ -99,6 +106,7 @@ export class DocumentsService {
     const document = await this.getOwned(user, documentId);
     await this.azureBlob.delete(document.blobKey);
     await this.prisma.client.document.delete({ where: { id: document.id } });
+    await this.entitlements.decrementDocumentUsage(user.id, Number(document.sizeBytes));
   }
 
   /** 404 (not 403) on a document owned by another user, to avoid leaking existence. */

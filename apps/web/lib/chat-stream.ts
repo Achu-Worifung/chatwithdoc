@@ -1,4 +1,5 @@
 import type { ChatStreamEvent } from '@chatwithdoc/shared-types';
+import { ApiError } from './use-api-client';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
@@ -23,8 +24,21 @@ export async function streamChatMessage(
     body: JSON.stringify({ content }),
     signal,
   });
-  if (!res.ok || !res.body) {
-    throw new Error(`Chat request failed with ${res.status}`);
+  if (!res.ok) {
+    // The controller sends a proper JSON error body (e.g. LimitExceeded)
+    // for failures before streaming starts — parse it so callers can tell
+    // those apart from a generic failure, same as useApiClient does.
+    const text = await res.text().catch(() => '');
+    let body: unknown = text;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      /* not JSON — keep the raw text as the body */
+    }
+    throw new ApiError(res.status, body);
+  }
+  if (!res.body) {
+    throw new Error('Chat request returned no response body');
   }
 
   const reader = res.body.getReader();

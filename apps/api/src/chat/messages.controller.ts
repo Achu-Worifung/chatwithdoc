@@ -1,8 +1,9 @@
-import { Body, Controller, Param, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, HttpException, Param, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { ChatStreamEvent } from '@chatwithdoc/shared-types';
-import type { User } from '@chatwithdoc/db';
+import type { Conversation, User } from '@chatwithdoc/db';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { EntitlementsService } from '../billing/entitlements.service';
 import { ChatService } from './chat.service';
 import { CreateMessageDto } from './dto/create-message.dto';
 
@@ -12,7 +13,10 @@ function writeEvent(res: Response, event: ChatStreamEvent): void {
 
 @Controller('conversations')
 export class MessagesController {
-  constructor(private readonly chatService: ChatService) {}
+  constructor(
+    private readonly chatService: ChatService,
+    private readonly entitlements: EntitlementsService,
+  ) {}
 
   @Post(':id/messages')
   async sendMessage(
@@ -24,9 +28,25 @@ export class MessagesController {
   ): Promise<void> {
     // Bypasses Nest's response pipeline (@Res()) to stream SSE over this POST
     // — Nest's @Sse() decorator only supports GET. Exception filters don't
-    // apply here either, so every branch below must handle its own errors.
-    const conversation = await this.chatService.getOwnedConversation(user, conversationId);
-    const history = await this.chatService.getRecentMessages(conversationId);
+    // apply here either, so every branch (including this setup phase, before
+    // any SSE headers go out) must send its own properly-shaped response.
+    let conversation: Conversation & { documentIds: string[] };
+    let history;
+    try {
+      conversation = await this.chatService.getOwnedConversation(user, conversationId);
+      // Checked before saving the user's message / starting the stream —
+      // rejecting mid-stream would be worse UX and questionable to bill.
+      await this.entitlements.assertCanSendMessage(user);
+      history = await this.chatService.getRecentMessages(conversationId);
+    } catch (err) {
+      if (err instanceof HttpException) {
+        res.status(err.getStatus()).json(err.getResponse());
+      } else {
+        res.status(500).json({ statusCode: 500, message: 'Internal server error' });
+      }
+      return;
+    }
+
     await this.chatService.saveUserMessage(conversationId, dto.content);
 
     res.setHeader('Content-Type', 'text/event-stream');

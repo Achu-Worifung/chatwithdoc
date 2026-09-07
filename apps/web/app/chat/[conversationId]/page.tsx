@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@clerk/nextjs';
 import type { ConversationDto, MessageDto, SourceSnippetDto } from '@chatwithdoc/shared-types';
-import { useApiClient } from '@/lib/use-api-client';
+import { isLimitExceededError, useApiClient } from '@/lib/use-api-client';
 import { streamChatMessage } from '@/lib/chat-stream';
 
 interface DisplayMessage {
@@ -25,6 +25,7 @@ export default function ChatPage() {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [limitExceeded, setLimitExceeded] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -60,6 +61,7 @@ export default function ChatPage() {
     setInput('');
     setSending(true);
     setError(null);
+    setLimitExceeded(false);
     setMessages((prev) => [...prev, { id: `local-user-${Date.now()}`, role: 'user', content }]);
 
     const assistantId = `local-assistant-${Date.now()}`;
@@ -82,6 +84,7 @@ export default function ChatPage() {
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      setLimitExceeded(isLimitExceededError(err));
     } finally {
       setSending(false);
     }
@@ -102,6 +105,9 @@ export default function ChatPage() {
           </Link>
           <Link href="/documents" className="text-sm underline">
             My documents
+          </Link>
+          <Link href="/billing" className="text-sm underline">
+            Billing
           </Link>
         </div>
       </div>
@@ -137,7 +143,19 @@ export default function ChatPage() {
         <div ref={bottomRef} />
       </div>
 
-      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      {error && (
+        <p className="mt-2 text-sm text-red-600">
+          {error}
+          {limitExceeded && (
+            <>
+              {' — '}
+              <Link href="/pricing" className="underline">
+                upgrade your plan
+              </Link>
+            </>
+          )}
+        </p>
+      )}
 
       <div className="mt-4 flex gap-2">
         <input

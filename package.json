@@ -12,6 +12,7 @@
     "typecheck": "turbo run typecheck",
     "db:generate": "pnpm --filter @chatwithdoc/db db:generate",
     "db:migrate": "pnpm --filter @chatwithdoc/db db:migrate",
+    "db:seed": "pnpm --filter @chatwithdoc/db db:seed",
     "db:studio": "pnpm --filter @chatwithdoc/db db:studio"
   },
   "devDependencies": {

@@ -1,0 +1,29 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { validateEnv } from './config/env.validation';
+import { PrismaModule } from './prisma/prisma.module';
+import { HealthModule } from './health/health.module';
+import { AuthModule } from './auth/auth.module';
+import { DocumentsModule } from './documents/documents.module';
+import { ChatModule } from './chat/chat.module';
+import { BillingModule } from './billing/billing.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      // Turbo runs this task with cwd = apps/api, so also look one level up
+      // at the repo-root .env (the single source of truth documented in
+      // .env.example) as a fallback.
+      envFilePath: ['.env', '../../.env'],
+      validate: validateEnv,
+    }),
+    PrismaModule,
+    HealthModule,
+    AuthModule,
+    DocumentsModule,
+    ChatModule,
+    BillingModule,
+  ],
+})
+export class AppModule {}

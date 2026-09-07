@@ -1,0 +1,191 @@
+// ChatWithDoc data model — see /PLAN.md §4 for the conceptual design this implements.
+
+generator client {
+  provider        = "prisma-client-js"
+  output          = "../generated/client"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+// ---------------------------------------------------------------------------
+// Identity & billing
+// ---------------------------------------------------------------------------
+
+model User {
+  id          String   @id @default(uuid())
+  clerkUserId String   @unique @map("clerk_user_id")
+  email       String
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  subscription  Subscription?
+  usageCounters UsageCounter[]
+  documents     Document[]
+  conversations Conversation[]
+
+  @@map("users")
+}
+
+/// Seed data — Free / Pro / Team tiers. Not user-editable at runtime.
+model Plan {
+  id                  String  @id
+  name                String
+  stripePriceId       String? @map("stripe_price_id")
+  maxDocuments        Int     @map("max_documents")
+  maxStorageBytes     BigInt  @map("max_storage_bytes")
+  maxMessagesPerMonth Int     @map("max_messages_per_month")
+  maxDocSizeBytes     Int     @map("max_doc_size_bytes")
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+enum SubscriptionStatus {
+  active
+  past_due
+  canceled
+  trialing
+}
+
+model Subscription {
+  id                   String             @id @default(uuid())
+  userId               String             @unique @map("user_id")
+  planId               String             @map("plan_id")
+  stripeCustomerId     String             @map("stripe_customer_id")
+  stripeSubscriptionId String?            @map("stripe_subscription_id")
+  status               SubscriptionStatus
+  currentPeriodStart   DateTime?          @map("current_period_start")
+  currentPeriodEnd     DateTime?          @map("current_period_end")
+  cancelAtPeriodEnd    Boolean            @default(false) @map("cancel_at_period_end")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id])
+
+  @@index([stripeCustomerId])
+  @@index([stripeSubscriptionId])
+  @@map("subscriptions")
+}
+
+model UsageCounter {
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  periodStart       DateTime @map("period_start")
+  periodEnd         DateTime @map("period_end")
+  messagesUsed      Int      @default(0) @map("messages_used")
+  documentsCount    Int      @default(0) @map("documents_count")
+  storageBytesUsed  BigInt   @default(0) @map("storage_bytes_used")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodStart])
+  @@map("usage_counters")
+}
+
+// ---------------------------------------------------------------------------
+// Documents & ingestion
+// ---------------------------------------------------------------------------
+
+enum DocumentStatus {
+  pending_upload
+  uploaded
+  processing
+  ready
+  failed
+}
+
+model Document {
+  id           String         @id @default(uuid())
+  userId       String         @map("user_id")
+  filename     String
+  mimeType     String         @map("mime_type")
+  sizeBytes    BigInt         @map("size_bytes")
+  s3Key        String         @map("s3_key")
+  status       DocumentStatus @default(pending_upload)
+  errorMessage String?        @map("error_message")
+  pageCount    Int?           @map("page_count")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chunks                DocumentChunk[]
+  conversationDocuments ConversationDocument[]
+
+  @@index([userId, status])
+  @@map("documents")
+}
+
+model DocumentChunk {
+  id         String   @id @default(uuid())
+  documentId String   @map("document_id")
+  userId     String   @map("user_id") // denormalized for fast tenant-scoped filtering
+  chunkIndex Int      @map("chunk_index")
+  content    String
+  pageNumber Int?     @map("page_number")
+  /// pgvector column — Prisma has no native vector type, so this is managed via
+  /// raw SQL migrations (see the initial migration) and queried with $queryRaw.
+  embedding  Unsupported("vector(1536)")?
+  tokenCount Int?     @map("token_count")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, documentId])
+  @@map("document_chunks")
+}
+
+// ---------------------------------------------------------------------------
+// Conversations & chat
+// ---------------------------------------------------------------------------
+
+model Conversation {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  title     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user      User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents ConversationDocument[]
+  messages  Message[]
+
+  @@map("conversations")
+}
+
+model ConversationDocument {
+  conversationId String @map("conversation_id")
+  documentId     String @map("document_id")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, documentId])
+  @@map("conversation_documents")
+}
+
+enum MessageRole {
+  user
+  assistant
+  system
+}
+
+model Message {
+  id             String      @id @default(uuid())
+  conversationId String      @map("conversation_id")
+  role           MessageRole
+  content        String
+  citedChunkIds  String[]    @map("cited_chunk_ids")
+  tokenCount     Int?        @map("token_count")
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@map("messages")
+}

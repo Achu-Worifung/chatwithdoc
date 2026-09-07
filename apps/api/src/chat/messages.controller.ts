@@ -41,7 +41,7 @@ export class MessagesController {
     try {
       const chunks = await this.chatService.retrieveRelevantChunks(
         user.id,
-        conversation.documentId,
+        conversation.documentIds,
         dto.content,
       );
       const prompt = this.chatService.buildPrompt(chunks, history, dto.content);
@@ -54,7 +54,7 @@ export class MessagesController {
         full,
         chunks.map((c) => c.id),
       );
-      writeEvent(res, { type: 'done', messageId: saved.id });
+      writeEvent(res, { type: 'done', messageId: saved.id, sources: this.chatService.chunksToSources(chunks) });
     } catch (err) {
       if (full.length > 0) {
         await this.chatService.saveAssistantMessage(conversationId, full, []);

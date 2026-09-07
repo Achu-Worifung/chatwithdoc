@@ -19,6 +19,11 @@ export class DocumentsController {
     return this.documentsService.confirm(user, id);
   }
 
+  @Post(':id/retry')
+  retry(@CurrentUser() user: User, @Param('id') id: string): Promise<DocumentDto> {
+    return this.documentsService.retry(user, id);
+  }
+
   @Get()
   list(@CurrentUser() user: User): Promise<DocumentDto[]> {
     return this.documentsService.list(user);

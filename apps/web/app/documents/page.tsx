@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type {
   CreateDocumentRequest,
@@ -20,8 +21,11 @@ const POLL_MAX_ATTEMPTS = 60;
 
 export default function DocumentsPage() {
   const api = useApiClient();
+  const router = useRouter();
   const [documents, setDocuments] = useState<DocumentDto[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [uploading, setUploading] = useState(false);
+  const [retryingIds, setRetryingIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -91,13 +95,56 @@ export default function DocumentsPage() {
     }
   }, [api, refresh, pollUntilSettled]);
 
+  const handleRetry = useCallback(
+    async (documentId: string) => {
+      setRetryingIds((prev) => new Set(prev).add(documentId));
+      setError(null);
+      try {
+        await api.post(`/documents/${documentId}/retry`);
+        await refresh();
+        void pollUntilSettled(documentId);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setRetryingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(documentId);
+          return next;
+        });
+      }
+    },
+    [api, refresh, pollUntilSettled],
+  );
+
+  const toggleSelected = useCallback((documentId: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(documentId)) {
+        next.delete(documentId);
+      } else {
+        next.add(documentId);
+      }
+      return next;
+    });
+  }, []);
+
+  const startChat = useCallback(() => {
+    if (selected.size === 0) return;
+    router.push(`/chat/new?documentIds=${[...selected].join(',')}`);
+  }, [selected, router]);
+
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-6 p-12">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">My documents</h1>
-        <Link href="/" className="text-sm underline">
-          Home
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link href="/chat" className="text-sm underline">
+            Conversations
+          </Link>
+          <Link href="/" className="text-sm underline">
+            Home
+          </Link>
+        </div>
       </div>
 
       <div className="flex items-center gap-3">
@@ -116,19 +163,43 @@ export default function DocumentsPage() {
       <ul className="flex flex-col gap-2">
         {documents.map((doc) => (
           <li key={doc.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-            <span>{doc.filename}</span>
+            <span className="flex items-center gap-2">
+              {doc.status === 'ready' && (
+                <input
+                  type="checkbox"
+                  checked={selected.has(doc.id)}
+                  onChange={() => toggleSelected(doc.id)}
+                  aria-label={`Select ${doc.filename}`}
+                />
+              )}
+              <span>{doc.filename}</span>
+            </span>
             <span className="flex items-center gap-3">
               <StatusBadge status={doc.status} errorMessage={doc.errorMessage} />
-              {doc.status === 'ready' && (
-                <Link href={`/chat/new?documentId=${doc.id}`} className="underline">
-                  Chat
-                </Link>
+              {doc.status === 'failed' && (
+                <button
+                  onClick={() => void handleRetry(doc.id)}
+                  disabled={retryingIds.has(doc.id)}
+                  className="underline disabled:opacity-50"
+                >
+                  {retryingIds.has(doc.id) ? 'Retrying…' : 'Retry'}
+                </button>
               )}
             </span>
           </li>
         ))}
         {documents.length === 0 && <p className="text-sm text-neutral-500">No documents yet.</p>}
       </ul>
+
+      {documents.some((d) => d.status === 'ready') && (
+        <button
+          onClick={startChat}
+          disabled={selected.size === 0}
+          className="self-start rounded-md border px-3 py-1.5 text-sm disabled:opacity-50"
+        >
+          Start chat ({selected.size} selected)
+        </button>
+      )}
     </main>
   );
 }

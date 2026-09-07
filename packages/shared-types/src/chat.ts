@@ -2,10 +2,19 @@ export type MessageRole = 'user' | 'assistant' | 'system';
 
 export interface ConversationDto {
   id: string;
-  documentId: string;
+  documentIds: string[];
+  documentTitles: string[];
   title: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface SourceSnippetDto {
+  chunkId: string;
+  documentId: string;
+  documentFilename: string;
+  pageNumber: number | null;
+  snippet: string;
 }
 
 export interface MessageDto {
@@ -13,11 +22,13 @@ export interface MessageDto {
   role: MessageRole;
   content: string;
   citedChunkIds: string[];
+  /** Populated for assistant messages; empty for user/system messages. */
+  sources: SourceSnippetDto[];
   createdAt: string;
 }
 
 export interface CreateConversationRequest {
-  documentId: string;
+  documentIds: string[];
 }
 
 export interface CreateMessageRequest {
@@ -26,5 +37,5 @@ export interface CreateMessageRequest {
 
 export type ChatStreamEvent =
   | { type: 'delta'; content: string }
-  | { type: 'done'; messageId: string }
+  | { type: 'done'; messageId: string; sources: SourceSnippetDto[] }
   | { type: 'error'; message: string };

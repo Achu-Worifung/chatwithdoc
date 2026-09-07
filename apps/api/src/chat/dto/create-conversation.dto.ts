@@ -1,7 +1,9 @@
-import { IsString, MinLength } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsString } from 'class-validator';
 
 export class CreateConversationDto {
-  @IsString()
-  @MinLength(1)
-  documentId!: string;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  documentIds!: string[];
 }

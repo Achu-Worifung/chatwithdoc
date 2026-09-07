@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import type { ConversationDto } from '@chatwithdoc/shared-types';
+import type { ConversationDto, CreateConversationRequest } from '@chatwithdoc/shared-types';
 import { useApiClient } from '@/lib/use-api-client';
 
 function NewConversationRedirect() {
@@ -10,18 +10,19 @@ function NewConversationRedirect() {
   const searchParams = useSearchParams();
   const api = useApiClient();
   const [error, setError] = useState<string | null>(null);
-  const documentId = searchParams.get('documentId');
+  const documentIds = searchParams.get('documentIds')?.split(',').filter(Boolean) ?? [];
 
   useEffect(() => {
-    if (!documentId) {
-      setError('Missing documentId');
+    if (documentIds.length === 0) {
+      setError('Missing documentIds');
       return;
     }
+    const body: CreateConversationRequest = { documentIds };
     api
-      .post<ConversationDto>('/conversations', { documentId })
+      .post<ConversationDto>('/conversations', body)
       .then((conversation) => router.replace(`/chat/${conversation.id}`))
       .catch((err: Error) => setError(err.message));
-  }, [documentId]);
+  }, [searchParams]);
 
   if (error) {
     return <p className="p-12 text-sm text-red-600">{error}</p>;

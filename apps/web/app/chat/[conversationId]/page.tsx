@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@clerk/nextjs';
-import type { MessageDto } from '@chatwithdoc/shared-types';
+import type { ConversationDto, MessageDto, SourceSnippetDto } from '@chatwithdoc/shared-types';
 import { useApiClient } from '@/lib/use-api-client';
 import { streamChatMessage } from '@/lib/chat-stream';
 
@@ -12,6 +12,7 @@ interface DisplayMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  sources?: SourceSnippetDto[];
 }
 
 export default function ChatPage() {
@@ -19,6 +20,7 @@ export default function ChatPage() {
   const api = useApiClient();
   const { getToken } = useAuth();
 
+  const [conversation, setConversation] = useState<ConversationDto | null>(null);
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -28,8 +30,23 @@ export default function ChatPage() {
   useEffect(() => {
     api
       .get<MessageDto[]>(`/conversations/${conversationId}/messages`)
-      .then((history) => setMessages(history.map((m) => ({ id: m.id, role: m.role as 'user' | 'assistant', content: m.content }))))
+      .then((history) =>
+        setMessages(
+          history.map((m) => ({
+            id: m.id,
+            role: m.role as 'user' | 'assistant',
+            content: m.content,
+            sources: m.sources,
+          })),
+        ),
+      )
       .catch((err: Error) => setError(err.message));
+    api
+      .get<ConversationDto[]>('/conversations')
+      .then((all) => setConversation(all.find((c) => c.id === conversationId) ?? null))
+      .catch(() => {
+        /* non-critical — only used for placeholder text */
+      });
   }, [conversationId]);
 
   useEffect(() => {
@@ -55,6 +72,10 @@ export default function ChatPage() {
           setMessages((prev) =>
             prev.map((m) => (m.id === assistantId ? { ...m, content: m.content + event.content } : m)),
           );
+        } else if (event.type === 'done') {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === assistantId ? { ...m, id: event.messageId, sources: event.sources } : m)),
+          );
         } else if (event.type === 'error') {
           setError(event.message);
         }
@@ -66,13 +87,23 @@ export default function ChatPage() {
     }
   }, [input, sending, conversationId, getToken]);
 
+  const placeholder =
+    conversation && conversation.documentIds.length > 1
+      ? 'Ask a question about these documents…'
+      : 'Ask a question about this document…';
+
   return (
     <main className="mx-auto flex h-screen max-w-2xl flex-col p-6">
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Chat</h1>
-        <Link href="/documents" className="text-sm underline">
-          My documents
-        </Link>
+        <h1 className="text-lg font-semibold">{conversation?.title ?? 'Chat'}</h1>
+        <div className="flex items-center gap-4">
+          <Link href="/chat" className="text-sm underline">
+            Conversations
+          </Link>
+          <Link href="/documents" className="text-sm underline">
+            My documents
+          </Link>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto rounded-md border p-4">
@@ -85,6 +116,22 @@ export default function ChatPage() {
             >
               {m.content || (sending && m.role === 'assistant' ? '…' : '')}
             </span>
+            {m.role === 'assistant' && m.sources && m.sources.length > 0 && (
+              <details className="mt-1 text-left text-xs text-neutral-500">
+                <summary className="cursor-pointer">Sources ({m.sources.length})</summary>
+                <ul className="mt-1 flex flex-col gap-1 pl-4">
+                  {m.sources.map((s) => (
+                    <li key={s.chunkId} className="border-l pl-2">
+                      <span className="font-medium">
+                        {s.documentFilename}
+                        {s.pageNumber ? `, page ${s.pageNumber}` : ''}
+                      </span>
+                      <p className="text-neutral-400">{s.snippet}</p>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </div>
         ))}
         <div ref={bottomRef} />
@@ -102,7 +149,7 @@ export default function ChatPage() {
               void handleSend();
             }
           }}
-          placeholder="Ask a question about this document…"
+          placeholder={placeholder}
           className="flex-1 rounded-md border px-3 py-2 text-sm"
         />
         <button

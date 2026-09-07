@@ -11,7 +11,7 @@ export class ConversationsController {
 
   @Post()
   create(@CurrentUser() user: User, @Body() dto: CreateConversationDto): Promise<ConversationDto> {
-    return this.chatService.createConversation(user, dto.documentId);
+    return this.chatService.createConversation(user, dto.documentIds);
   }
 
   @Get()

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { buildDocumentBlobKey, getFileExtension } from '@chatwithdoc/storage';
 import type { CreateDocumentResponse, DocumentDto } from '@chatwithdoc/shared-types';
 import type { Document, User } from '@chatwithdoc/db';
@@ -59,6 +59,25 @@ export class DocumentsService {
     const updated = await this.prisma.client.document.update({
       where: { id: document.id },
       data: { status: 'uploaded' },
+    });
+    await this.ingestionQueue.enqueueIngestion(document.id);
+    return toDto(updated);
+  }
+
+  /**
+   * Only a `failed` document can be retried. This single status guard is
+   * also what prevents a race where retrying a document that's currently
+   * `processing` causes two workers to write chunks for it concurrently —
+   * no job-level deduplication is needed beyond it.
+   */
+  async retry(user: User, documentId: string): Promise<DocumentDto> {
+    const document = await this.getOwned(user, documentId);
+    if (document.status !== 'failed') {
+      throw new BadRequestException(`Only failed documents can be retried (status: ${document.status})`);
+    }
+    const updated = await this.prisma.client.document.update({
+      where: { id: document.id },
+      data: { status: 'uploaded', errorMessage: null },
     });
     await this.ingestionQueue.enqueueIngestion(document.id);
     return toDto(updated);

@@ -53,7 +53,7 @@ export async function processDocumentIngestion(job: Job<IngestionJobData>): Prom
       pageNumber: chunk.pageNumber,
       embedding: embeddings[index]!,
     }));
-    await persistChunks(rows);
+    await persistChunks(document.id, rows);
 
     await prisma.document.update({
       where: { id: documentId },

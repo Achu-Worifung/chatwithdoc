@@ -111,7 +111,7 @@ export class ChatService {
     });
 
     const allCitedIds = messages.flatMap((m) => m.citedChunkIds);
-    const sourcesByChunkId = await this.resolveSources(allCitedIds);
+    const sourcesByChunkId = await this.resolveSources(user.id, allCitedIds);
 
     return messages.map((m) =>
       messageToDto(
@@ -171,16 +171,23 @@ export class ChatService {
     const embeddingRes = await client.embeddings.create({ model: EMBEDDING_MODEL, input: question });
     const queryEmbeddingLiteral = `[${embeddingRes.data[0]!.embedding.join(',')}]`;
 
-    const rows = await this.prisma.client.$queryRaw<RetrievedChunk[]>`
-      SELECT dc.id, dc.document_id AS "documentId", d.filename AS "documentFilename",
-             dc.content, dc.page_number AS "pageNumber", dc.chunk_index AS "chunkIndex",
-             dc.embedding <=> ${queryEmbeddingLiteral}::vector AS distance
-      FROM document_chunks dc
-      JOIN documents d ON d.id = dc.document_id
-      WHERE dc.user_id = ${userId} AND dc.document_id = ANY(${documentIds})
-      ORDER BY distance
-      LIMIT ${topK}
-    `;
+    // document_chunks has RLS FORCEd on for every role — app.user_id must be
+    // set (transaction-local) before the SELECT, or RLS's default-deny
+    // means it returns zero rows regardless of the WHERE clause below. The
+    // explicit dc.user_id filter stays too, as defense in depth.
+    const [, rows] = await this.prisma.client.$transaction([
+      this.prisma.client.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`,
+      this.prisma.client.$queryRaw<RetrievedChunk[]>`
+        SELECT dc.id, dc.document_id AS "documentId", d.filename AS "documentFilename",
+               dc.content, dc.page_number AS "pageNumber", dc.chunk_index AS "chunkIndex",
+               dc.embedding <=> ${queryEmbeddingLiteral}::vector AS distance
+        FROM document_chunks dc
+        JOIN documents d ON d.id = dc.document_id
+        WHERE dc.user_id = ${userId} AND dc.document_id = ANY(${documentIds})
+        ORDER BY distance
+        LIMIT ${topK}
+      `,
+    ]);
 
     return rows.filter((r) => r.distance <= MAX_RELEVANT_DISTANCE);
   }
@@ -253,22 +260,31 @@ export class ChatService {
     }));
   }
 
-  /** Batch-resolves chunk IDs (e.g. from Message.citedChunkIds) to source snippets for history display. */
-  async resolveSources(chunkIds: string[]): Promise<Map<string, SourceSnippetDto>> {
+  /**
+   * Batch-resolves chunk IDs (e.g. from Message.citedChunkIds) to source
+   * snippets for history display. Takes userId explicitly and filters on
+   * it — this used to trust citedChunkIds blindly with zero app-layer
+   * tenant check; now RLS (dc.user_id = current_setting) and this WHERE
+   * clause both enforce it.
+   */
+  async resolveSources(userId: string, chunkIds: string[]): Promise<Map<string, SourceSnippetDto>> {
     const uniqueIds = [...new Set(chunkIds)];
     if (uniqueIds.length === 0) {
       return new Map();
     }
 
-    const rows = await this.prisma.client.$queryRaw<
-      Array<{ id: string; documentId: string; documentFilename: string; pageNumber: number | null; content: string }>
-    >`
-      SELECT dc.id, dc.document_id AS "documentId", d.filename AS "documentFilename",
-             dc.page_number AS "pageNumber", dc.content
-      FROM document_chunks dc
-      JOIN documents d ON d.id = dc.document_id
-      WHERE dc.id = ANY(${uniqueIds})
-    `;
+    const [, rows] = await this.prisma.client.$transaction([
+      this.prisma.client.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`,
+      this.prisma.client.$queryRaw<
+        Array<{ id: string; documentId: string; documentFilename: string; pageNumber: number | null; content: string }>
+      >`
+        SELECT dc.id, dc.document_id AS "documentId", d.filename AS "documentFilename",
+               dc.page_number AS "pageNumber", dc.content
+        FROM document_chunks dc
+        JOIN documents d ON d.id = dc.document_id
+        WHERE dc.user_id = ${userId} AND dc.id = ANY(${uniqueIds})
+      `,
+    ]);
 
     return new Map(
       rows.map((r) => [

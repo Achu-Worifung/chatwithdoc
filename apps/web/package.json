@@ -12,6 +12,7 @@
   "dependencies": {
     "@chatwithdoc/shared-types": "workspace:*",
     "@clerk/nextjs": "^6.9.0",
+    "@sentry/nextjs": "^10.73.0",
     "next": "^15.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

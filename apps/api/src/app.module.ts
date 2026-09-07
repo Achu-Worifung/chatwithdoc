@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER } from '@nestjs/core';
+import { SentryModule, SentryGlobalFilter } from '@sentry/nestjs/setup';
 import { validateEnv } from './config/env.validation';
 import { PrismaModule } from './prisma/prisma.module';
 import { HealthModule } from './health/health.module';
@@ -11,6 +13,11 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
 
 @Module({
   imports: [
+    // Registered first per @sentry/nestjs's setup docs, ahead of every
+    // other module. A no-op when instrument.ts skipped Sentry.init()
+    // (SENTRY_DSN unset) — captureException calls just have no client to
+    // report to.
+    SentryModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
       // Turbo runs this task with cwd = apps/api, so also look one level up
@@ -29,6 +36,11 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     DocumentsModule,
     ChatModule,
     BillingModule,
+  ],
+  providers: [
+    // No other global exception filter exists in this app, so this is
+    // simply the catch-all that reports unhandled errors to Sentry.
+    { provide: APP_FILTER, useClass: SentryGlobalFilter },
   ],
 })
 export class AppModule {}

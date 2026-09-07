@@ -1,3 +1,6 @@
+// Must run before any other import — see instrument.ts.
+import './instrument';
+
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';

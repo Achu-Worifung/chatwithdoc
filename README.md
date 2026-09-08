@@ -28,12 +28,16 @@ environment.
 
 ```bash
 cp .env.example .env
+# The Prisma CLI (migrate/generate/studio) only reads a .env file sitting
+# next to prisma/schema.prisma — the repo-root .env above is for the running
+# apps (api/worker read it via dotenv at startup), not for Prisma's own CLI.
+cp packages/db/.env.example packages/db/.env
 pnpm install
 
 # Postgres + Redis — pick one:
 docker compose up -d                      # if you have Docker
 # ...or start your own local Postgres 16 (with pgvector) + Redis 7 and
-# update DATABASE_URL/REDIS_URL in .env to match
+# update DATABASE_URL/REDIS_URL in .env AND packages/db/.env to match
 
 pnpm db:migrate     # applies packages/db/prisma/migrations/
 pnpm db:seed        # seeds the Free/Pro Plan rows billing depends on

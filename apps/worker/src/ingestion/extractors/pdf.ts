@@ -25,6 +25,11 @@ const STANDARD_FONT_DATA_URL = `${path.join(
 const CAPTION_TOKEN_THRESHOLD = 20;
 const RENDER_SCALE = 1.75;
 const VISION_MODEL = 'gpt-4o-mini';
+// Vision captioning is network-bound (OpenAI round-trip latency), so pages
+// needing it are captioned with this many requests in flight at once rather
+// than strictly one-at-a-time — a 40-page scanned PDF at ~1-3s/call would
+// otherwise take 1-2 minutes of pure sequential network wait.
+const CAPTION_CONCURRENCY = 4;
 
 const CAPTION_PROMPT = [
   'This image is one page of a document. Transcribe any visible or scanned text verbatim.',
@@ -51,6 +56,18 @@ async function captionPage(pngBuffer: Buffer): Promise<string> {
   return response.choices[0]?.message?.content ?? '';
 }
 
+/** Runs `fn` over `items` with at most `limit` calls in flight at once. */
+async function mapWithConcurrency<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < items.length) {
+      const item = items[next++]!;
+      await fn(item);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+}
+
 export const pdfExtractor: Extractor = {
   mimeTypes: ['application/pdf'],
   async extract(buffer) {
@@ -61,11 +78,17 @@ export const pdfExtractor: Extractor = {
 
     try {
       const pages: string[] = [];
+      const captionTargets: Array<{ pageIndex: number; pngBuffer: Buffer }> = [];
 
+      // Pass 1: text extraction + rendering, sequential. Rendering is
+      // local/CPU-bound (not the latency source) and pdfjs-dist page
+      // rendering isn't safe to parallelize within one document, so this
+      // stays a plain loop.
       for (let i = 1; i <= doc.numPages; i++) {
         const page = await doc.getPage(i);
         const content = await page.getTextContent();
-        let text = content.items.map((item) => ('str' in item ? item.str : '')).join(' ');
+        const text = content.items.map((item) => ('str' in item ? item.str : '')).join(' ');
+        pages.push(text);
 
         const shouldCaption = env.PDF_CAPTION_ALL_PAGES || countTokens(text) < CAPTION_TOKEN_THRESHOLD;
         if (shouldCaption) {
@@ -82,26 +105,36 @@ export const pdfExtractor: Extractor = {
             // the DOM lib for one call site.
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             await page.render({ canvas: canvas as any, viewport }).promise;
-            const pngBuffer = canvas.toBuffer('image/png');
-            const caption = await captionPage(pngBuffer);
-            if (caption) {
-              text = text
-                ? `${text}\n\n[Image/diagram on this page]: ${caption}`
-                : `[Image/diagram on this page]: ${caption}`;
-            }
+            captionTargets.push({ pageIndex: i - 1, pngBuffer: canvas.toBuffer('image/png') });
           } catch (err) {
             // Best-effort enhancement layered on extraction — never fail
-            // the whole document over one page's render/caption error.
-            // Falls back to whatever real text-layer content this page
-            // has (even if empty), exactly like today's behavior for a
-            // blank page.
+            // the whole document over one page's render error. Falls back
+            // to whatever real text-layer content this page has (even if
+            // empty), exactly like today's behavior for a blank page.
             const message = err instanceof Error ? err.message : String(err);
-            console.warn(`[worker] page ${i} captioning failed, using text-layer only: ${message}`);
+            console.warn(`[worker] page ${i} render failed, using text-layer only: ${message}`);
           }
         }
-
-        pages.push(text);
       }
+
+      // Pass 2: vision captioning, batched with bounded concurrency (see
+      // CAPTION_CONCURRENCY) since each call is a network round-trip.
+      // Per-target try/catch keeps the same failure isolation as before —
+      // one page's caption failure only affects that page.
+      await mapWithConcurrency(captionTargets, CAPTION_CONCURRENCY, async ({ pageIndex, pngBuffer }) => {
+        try {
+          const caption = await captionPage(pngBuffer);
+          if (caption) {
+            const text = pages[pageIndex]!;
+            pages[pageIndex] = text
+              ? `${text}\n\n[Image/diagram on this page]: ${caption}`
+              : `[Image/diagram on this page]: ${caption}`;
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.warn(`[worker] page ${pageIndex + 1} captioning failed, using text-layer only: ${message}`);
+        }
+      });
 
       return { pages, fullText: pages.join('\n\n') };
     } finally {

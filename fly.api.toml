@@ -1,0 +1,36 @@
+# Fly.io app config for apps/api. Not deployed from this sandbox (no real
+# Fly account here) — see DEPLOY.md for the first real `flyctl launch`/
+# `flyctl deploy`. App name is a placeholder; flyctl launch will prompt for
+# a real (globally unique) one, or edit `app` below before first deploy.
+app = "chatwithdoc-api"
+primary_region = "iad"
+
+[build]
+  dockerfile = "apps/api/Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "4000"
+  # Everything else (DATABASE_URL, REDIS_URL, CLERK_SECRET_KEY,
+  # OPENAI_API_KEY, STRIPE_*, AZURE_STORAGE_*, SENTRY_DSN, ...) is a secret,
+  # not a plain env var — set via `flyctl secrets set NAME=value`, never
+  # committed here. See DEPLOY.md.
+
+[http_service]
+  internal_port = 4000
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "15s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 512

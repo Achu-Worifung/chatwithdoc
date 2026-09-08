@@ -1,0 +1,148 @@
+# Deploying chatwithdoc
+
+This repo ships real deploy artifacts (Dockerfiles, Fly.io configs, a
+GitHub Actions workflow) but none of them have been exercised against a
+live Fly.io account or a real Docker daemon — the sandbox this was built in
+has neither. Everything below is written for someone doing the actual
+first deploy, and the artifacts themselves were verified as far as
+possible without those two things: see the "Deploy artifacts:
+Dockerfiles..." commit for exactly what was and wasn't checked (a dry run
+of `turbo prune` → `pnpm install` → `pnpm turbo run build` → running the
+built `dist/main.js`/`dist/index.js` directly against real local
+Postgres/Redis, but no actual `docker build`).
+
+## Architecture
+
+- **apps/web** deploys straight from source to **Vercel** (no Dockerfile —
+  Vercel builds Next.js natively). Point it at this repo, set the root
+  directory build settings per Vercel's monorepo docs (or use
+  `vercel.json` if you prefer explicit config), and set env vars per the
+  table below.
+- **apps/api** and **apps/worker** each deploy as a separate Fly.io app,
+  built from their own multi-stage `Dockerfile` via `fly.api.toml` /
+  `fly.worker.toml`. They're separate apps (not two processes in one) so
+  they scale independently — a burst of chat traffic shouldn't need to
+  scale up ingestion capacity, and vice versa.
+- **Postgres** → [Neon](https://neon.tech) (needs the `pgvector` extension
+  enabled — Neon supports it natively, just run
+  `CREATE EXTENSION IF NOT EXISTS vector;` once, which the first migration
+  already does).
+- **Redis** → [Upstash](https://upstash.com).
+- **Object storage** → a real Azure Storage account + Blob container.
+
+## One-time setup
+
+1. **Fly.io**: create an account, install `flyctl`, `flyctl auth login`.
+   From the repo root:
+   ```bash
+   flyctl launch --config fly.api.toml --no-deploy
+   flyctl launch --config fly.worker.toml --no-deploy
+   ```
+   `--no-deploy` lets you review/adjust the generated app names (they must
+   be globally unique — `chatwithdoc-api`/`chatwithdoc-worker` in the
+   checked-in configs are placeholders) before the first real deploy.
+2. **Neon**: create a project, enable the `vector` extension, copy the
+   pooled connection string into `DATABASE_URL`.
+3. **Upstash**: create a Redis database, copy its connection string into
+   `REDIS_URL`.
+4. **Azure**: create a Storage account + Blob container, copy the
+   connection string into `AZURE_STORAGE_CONNECTION_STRING`.
+5. **Clerk / OpenAI / Stripe**: create production API keys/webhook
+   endpoints for each (see `.env.example` for exactly which vars each one
+   needs). For Stripe specifically, create a **new** webhook endpoint
+   pointed at your deployed api's `/webhooks/stripe` URL — its signing
+   secret is different from any endpoint you used locally.
+6. **Sentry**: create two projects (one Node.js, one Next.js), copy each
+   DSN. `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT` are only needed
+   if you want `apps/web`'s build to upload sourcemaps — generate an
+   auth token under Sentry's Settings → Auth Tokens with the
+   `project:releases` scope.
+
+## Secrets
+
+Fly secrets (never in `fly.*.toml`, which is checked into git):
+
+```bash
+flyctl secrets set --config fly.api.toml \
+  DATABASE_URL=... REDIS_URL=... \
+  CLERK_SECRET_KEY=... OPENAI_API_KEY=... \
+  STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_ID_PRO=... \
+  AZURE_STORAGE_CONNECTION_STRING=... \
+  SENTRY_DSN=...
+
+flyctl secrets set --config fly.worker.toml \
+  DATABASE_URL=... REDIS_URL=... \
+  OPENAI_API_KEY=... AZURE_STORAGE_CONNECTION_STRING=...
+```
+
+Vercel env vars (Project Settings → Environment Variables):
+`NEXT_PUBLIC_API_URL` (your deployed api's URL),
+`NEXT_PUBLIC_SITE_URL` (the real production domain — used for canonical
+links, OG/Twitter image URLs, and robots.txt/sitemap.xml; wrong or unset
+in production and search engines see localhost URLs),
+`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`,
+`NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN`, and — only if uploading
+sourcemaps — `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN`.
+
+GitHub Actions secret (Settings → Secrets and variables → Actions), needed
+only if you want to deploy the api/worker via `.github/workflows/deploy.yml`
+instead of `flyctl deploy` from your own machine:
+`FLY_API_TOKEN` — generate with `flyctl tokens create deploy`.
+
+## First deploy
+
+```bash
+flyctl deploy --config fly.api.toml
+flyctl deploy --config fly.worker.toml
+pnpm db:migrate    # run once, from anywhere with network access to Neon —
+                    # points at DATABASE_URL, which for a first deploy
+                    # should be your Neon connection string
+pnpm db:seed       # seeds the Free/Pro Plan rows
+```
+
+Then deploy `apps/web` to Vercel (via its GitHub integration, or
+`vercel --prod` from the repo root with the project's root directory set
+to `apps/web`).
+
+Confirm `https://<your-api>.fly.dev/health` returns `{"status":"ok"}`
+before moving on.
+
+Every deploy after the first can go through
+`.github/workflows/deploy.yml` (manual `workflow_dispatch` from the
+Actions tab) once `FLY_API_TOKEN` is set, or by re-running the two
+`flyctl deploy` commands above.
+
+## Staging environment
+
+Keep staging and production on fully separate infrastructure, not just
+separate env var values on the same accounts:
+
+- A separate Neon **branch** (or project) — Neon branches are cheap and
+  give you a realistic copy-on-write staging DB.
+- A separate Upstash Redis database.
+- Clerk's built-in dev/staging instance (a Clerk project has separate
+  test and live instances by default — use the test one for staging).
+- Stripe **test mode** with its own webhook endpoint (test mode has a
+  different signing secret than live mode, even for the same Stripe
+  account).
+- A separate Azure Blob container, e.g. `chatwithdoc-documents-staging`.
+- Separate Fly apps (`chatwithdoc-api-staging`, `chatwithdoc-worker-staging`)
+  with their own `fly.toml`s (copy `fly.api.toml`/`fly.worker.toml` and
+  change `app`), or a second `flyctl launch` targeting a staging org/name.
+- A separate Sentry project (or the same project with an `environment` tag
+  — either works; separate projects keep staging noise out of production
+  alerting).
+
+## Troubleshooting a bad deploy
+
+- **`/health` doesn't respond**: check `flyctl logs --config fly.api.toml`
+  first — a missing/invalid `DATABASE_URL` or `REDIS_URL` secret is the
+  most common cause (the api fails its Zod env validation at boot and
+  exits immediately, before the HTTP server binds).
+- **Documents stay stuck in `uploaded`/`processing`**: the worker isn't
+  running or can't reach Redis/Azure — check `flyctl logs --config
+  fly.worker.toml`.
+- **Stripe webhooks failing signature verification**: `STRIPE_WEBHOOK_SECRET`
+  doesn't match the endpoint Stripe is actually sending to — each webhook
+  endpoint (test mode, live mode, and any Stripe CLI forwarding) has its
+  own secret.

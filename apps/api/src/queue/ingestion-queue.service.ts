@@ -21,7 +21,17 @@ export class IngestionQueueService implements OnModuleDestroy {
     await this.queue.add(
       'ingest',
       { documentId },
-      { attempts: 3, backoff: { type: 'exponential', delay: 5000 } },
+      {
+        // A deterministic jobId (rather than an auto-generated one) makes a
+        // re-enqueue for a document that already has a waiting/active job a
+        // no-op instead of a duplicate — closes the race where BullMQ's own
+        // automatic retry (still pending in its backoff window) and a
+        // manual Retry click from the UI would otherwise both process the
+        // same document concurrently.
+        jobId: documentId,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
+      },
     );
   }
 

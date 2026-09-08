@@ -66,9 +66,18 @@ export async function processDocumentIngestion(job: Job<IngestionJobData>): Prom
     console.log(`[worker] document ${documentId} ready (${rows.length} chunks)`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    // Only surface `failed` (which enables the UI's manual Retry button)
+    // once BullMQ has exhausted its own automatic retries. Flipping to
+    // `failed` on every attempt let a manual retry get enqueued while a
+    // BullMQ-scheduled retry was still pending in its backoff window,
+    // racing two concurrent ingestions of the same document.
+    const maxAttempts = job.opts.attempts ?? 1;
+    const isFinalAttempt = job.attemptsMade + 1 >= maxAttempts;
     await prisma.document.update({
       where: { id: documentId },
-      data: { status: 'failed', errorMessage: message },
+      data: isFinalAttempt
+        ? { status: 'failed', errorMessage: message }
+        : { errorMessage: message },
     });
     throw err; // rethrow so BullMQ retries per the job's attempts/backoff config
   }

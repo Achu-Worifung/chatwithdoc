@@ -21,6 +21,7 @@ export default function DocumentsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [uploading, setUploading] = useState(false);
   const [retryingIds, setRetryingIds] = useState<Set<string>>(new Set());
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [limitExceeded, setLimitExceeded] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -114,6 +115,26 @@ export default function DocumentsPage() {
     [api, refresh, pollUntilSettled],
   );
 
+  const handleDelete = useCallback(
+    async (documentId: string) => {
+      setDeletingIds((prev) => new Set(prev).add(documentId));
+      setError(null);
+      try {
+        await api.del(`/documents/${documentId}`);
+        await refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setDeletingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(documentId);
+          return next;
+        });
+      }
+    },
+    [api, refresh],
+  );
+
   const toggleSelected = useCallback((documentId: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -198,6 +219,13 @@ export default function DocumentsPage() {
                   {retryingIds.has(doc.id) ? 'Retrying…' : 'Retry'}
                 </button>
               )}
+              <button
+                onClick={() => void handleDelete(doc.id)}
+                disabled={deletingIds.has(doc.id)}
+                className="text-red-600 underline disabled:opacity-50"
+              >
+                {deletingIds.has(doc.id) ? 'Deleting…' : 'Delete'}
+              </button>
             </span>
           </li>
         ))}

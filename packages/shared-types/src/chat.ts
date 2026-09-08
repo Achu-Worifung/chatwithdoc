@@ -38,4 +38,7 @@ export interface CreateMessageRequest {
 export type ChatStreamEvent =
   | { type: 'delta'; content: string }
   | { type: 'done'; messageId: string; sources: SourceSnippetDto[] }
-  | { type: 'error'; message: string };
+  // messageId is set when partial content streamed before the failure was
+  // persisted server-side — lets the client reconcile its local placeholder
+  // with the real saved message instead of leaving it orphaned.
+  | { type: 'error'; message: string; messageId?: string };

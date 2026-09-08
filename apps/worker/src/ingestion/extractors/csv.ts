@@ -10,8 +10,23 @@ const ROWS_PER_GROUP = 15;
 export const csvExtractor: Extractor = {
   mimeTypes: ['text/csv'],
   async extract(buffer) {
+    // csv-parse's `columns: true` uses the header row's cell values as
+    // object keys — a CSV with two columns named the same thing (a common
+    // real-world export artifact) would otherwise silently collapse to one
+    // key, dropping the first column's data with no warning. Disambiguate
+    // duplicate header names up front (Amount, Amount_2, Amount_3, ...) so
+    // every column survives into the record.
+    const columns = (header: string[]): string[] => {
+      const seen = new Map<string, number>();
+      return header.map((name) => {
+        const count = (seen.get(name) ?? 0) + 1;
+        seen.set(name, count);
+        return count === 1 ? name : `${name}_${count}`;
+      });
+    };
+
     const records: Array<Record<string, string>> = parse(buffer, {
-      columns: true,
+      columns,
       skip_empty_lines: true,
     });
 

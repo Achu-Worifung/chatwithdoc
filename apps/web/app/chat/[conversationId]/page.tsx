@@ -80,6 +80,21 @@ export default function ChatPage() {
           );
         } else if (event.type === 'error') {
           setError(event.message);
+          setMessages((prev) => {
+            if (event.messageId) {
+              // Partial content was persisted server-side — reconcile the
+              // local placeholder with the real id and mark it truncated
+              // rather than leaving an unlabeled partial response.
+              return prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, id: event.messageId!, content: `${m.content}\n\n*(response was interrupted)*` }
+                  : m,
+              );
+            }
+            // Nothing was saved (failure before any content streamed) —
+            // drop the empty placeholder instead of leaving a blank bubble.
+            return prev.filter((m) => m.id !== assistantId);
+          });
         }
       });
     } catch (err) {

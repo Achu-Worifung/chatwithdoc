@@ -138,11 +138,14 @@ export class ChatService {
   }
 
   async getRecentMessages(conversationId: string): Promise<Message[]> {
-    return this.prisma.client.message.findMany({
+    // desc+take then reverse — NOT asc+take, which would return the oldest
+    // messages in the conversation instead of the most recent ones.
+    const messages = await this.prisma.client.message.findMany({
       where: { conversationId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: 'desc' },
       take: MAX_HISTORY_MESSAGES,
     });
+    return messages.reverse();
   }
 
   async saveUserMessage(conversationId: string, content: string): Promise<Message> {

@@ -78,11 +78,19 @@ export class MessagesController {
       );
       writeEvent(res, { type: 'done', messageId: saved.id, sources: this.chatService.chunksToSources(chunks) });
     } catch (err) {
+      console.error(`[chat] stream failed for conversation ${conversationId}:`, err);
+      let savedMessageId: string | undefined;
       if (full.length > 0) {
-        await this.chatService.saveAssistantMessage(conversationId, full, []);
+        const saved = await this.chatService.saveAssistantMessage(conversationId, full, []);
+        savedMessageId = saved.id;
       }
-      const message = err instanceof Error ? err.message : 'stream failed';
-      writeEvent(res, { type: 'error', message });
+      // Don't forward the raw upstream error (e.g. an OpenAI SDK message) to
+      // the client — log it server-side and send a generic message instead.
+      writeEvent(res, {
+        type: 'error',
+        message: 'The response was interrupted before it finished. Please try again.',
+        messageId: savedMessageId,
+      });
     } finally {
       res.end();
     }

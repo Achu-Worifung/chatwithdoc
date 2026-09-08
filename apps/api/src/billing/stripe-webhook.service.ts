@@ -58,17 +58,28 @@ export class StripeWebhookService {
     // Only the status flips to canceled — planId/history is left as-is.
     // EntitlementsService.getEffectivePlan only trusts status (active/
     // trialing), so this alone correctly falls the user back to Free.
+    //
+    // Also match on stripeSubscriptionId: we keep a single Subscription row
+    // per user (@unique userId), and upsertSubscriptionFromStripe overwrites
+    // stripeSubscriptionId when a new subscription starts (cancel-then-
+    // resubscribe, or a plan switch). Stripe doesn't guarantee webhook
+    // ordering, so a deleted-event for an OLD subscription can arrive after
+    // the user has already resubscribed — matching on customerId alone
+    // would then cancel their brand-new active subscription.
     await this.prisma.client.subscription.updateMany({
-      where: { stripeCustomerId: customerId },
+      where: { stripeCustomerId: customerId, stripeSubscriptionId: stripeSubscription.id },
       data: { status: 'canceled' },
     });
   }
 
   async handleInvoicePaymentFailed(invoice: Stripe.Invoice): Promise<void> {
     const customerId = this.resolveCustomerId(invoice.customer);
-    if (!customerId) return;
+    const subscriptionId =
+      typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id;
+    if (!customerId || !subscriptionId) return;
+    // Same stale-webhook concern as handleSubscriptionDeleted above.
     await this.prisma.client.subscription.updateMany({
-      where: { stripeCustomerId: customerId },
+      where: { stripeCustomerId: customerId, stripeSubscriptionId: subscriptionId },
       data: { status: 'past_due' },
     });
   }
@@ -104,6 +115,20 @@ export class StripeWebhookService {
       create: { userId: subscription.userId, periodStart, periodEnd, messagesUsed: 0, documentsCount, storageBytesUsed },
       update: { periodEnd, messagesUsed: 0, documentsCount, storageBytesUsed },
     });
+
+    // EntitlementsService resolves the "current period" from
+    // Subscription.currentPeriodStart/End, which is otherwise only updated
+    // by the separate customer.subscription.updated webhook. Stripe doesn't
+    // guarantee delivery order between the two on a renewal — if this event
+    // lands first, keep the Subscription row's bounds in sync here too, or
+    // entitlement checks keep resolving the previous (possibly maxed-out)
+    // period until subscription.updated eventually arrives.
+    if (!subscription.currentPeriodStart || periodStart.getTime() > subscription.currentPeriodStart.getTime()) {
+      await this.prisma.client.subscription.update({
+        where: { userId: subscription.userId },
+        data: { currentPeriodStart: periodStart, currentPeriodEnd: periodEnd },
+      });
+    }
   }
 
   private resolveCustomerId(customer: string | Stripe.Customer | Stripe.DeletedCustomer | null): string | null {

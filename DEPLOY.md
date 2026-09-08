@@ -77,6 +77,9 @@ flyctl secrets set --config fly.worker.toml \
 
 Vercel env vars (Project Settings → Environment Variables):
 `NEXT_PUBLIC_API_URL` (your deployed api's URL),
+`NEXT_PUBLIC_SITE_URL` (the real production domain — used for canonical
+links, OG/Twitter image URLs, and robots.txt/sitemap.xml; wrong or unset
+in production and search engines see localhost URLs),
 `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`,
 `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN`, and — only if uploading
 sourcemaps — `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN`.

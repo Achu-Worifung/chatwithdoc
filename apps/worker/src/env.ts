@@ -24,4 +24,12 @@ export const env = {
   // constraint is concurrent *documents*, not chunks — 5 is a starting
   // point (see load-test-ingestion.ts), not a tier-tuned value.
   WORKER_CONCURRENCY: Number(process.env.WORKER_CONCURRENCY ?? 5),
+
+  // Forces PDF vision captioning on every page regardless of extractors/
+  // pdf.ts's text-layer token-count heuristic. Off by default since it
+  // multiplies OpenAI cost/latency by roughly one extra vision call per
+  // page for every PDF ingested, even ones that already have a good text
+  // layer. Turn on only if you also want charts/diagrams described on
+  // text-heavy PDFs, at that extra cost.
+  PDF_CAPTION_ALL_PAGES: process.env.PDF_CAPTION_ALL_PAGES === '1',
 };

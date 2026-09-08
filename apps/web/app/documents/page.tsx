@@ -3,18 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import type {
-  CreateDocumentRequest,
-  CreateDocumentResponse,
-  DocumentDto,
+import {
+  ALLOWED_DOCUMENT_MIME_TYPES,
+  type CreateDocumentRequest,
+  type CreateDocumentResponse,
+  type DocumentDto,
 } from '@chatwithdoc/shared-types';
 import { isLimitExceededError, useApiClient } from '@/lib/use-api-client';
-
-const ALLOWED_MIME_TYPES = [
-  'application/pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'text/plain',
-];
 
 const POLL_INTERVAL_MS = 2000;
 const POLL_MAX_ATTEMPTS = 60;
@@ -56,7 +51,7 @@ export default function DocumentsPage() {
   const handleUpload = useCallback(async () => {
     const file = fileInputRef.current?.files?.[0];
     if (!file) return;
-    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+    if (!ALLOWED_DOCUMENT_MIME_TYPES.includes(file.type)) {
       setError(`Unsupported file type: ${file.type || 'unknown'}`);
       return;
     }
@@ -154,7 +149,7 @@ export default function DocumentsPage() {
       </div>
 
       <div className="flex items-center gap-3">
-        <input ref={fileInputRef} type="file" accept={ALLOWED_MIME_TYPES.join(',')} />
+        <input ref={fileInputRef} type="file" accept={ALLOWED_DOCUMENT_MIME_TYPES.join(',')} />
         <button
           onClick={handleUpload}
           disabled={uploading}

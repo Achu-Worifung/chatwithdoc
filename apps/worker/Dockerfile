@@ -1,6 +1,16 @@
 # Same pattern as apps/api/Dockerfile — see its comments for the rationale.
 # Not locally build-tested (no Docker daemon in this sandbox); hand-reviewed
 # against the actual tsconfig.json output path and turbo.json task graph.
+#
+# One dependency worth flagging for a real `docker build` to double-check:
+# @napi-rs/canvas (used by src/ingestion/extractors/pdf.ts to render PDF
+# pages for vision captioning). It ships prebuilt native binaries per
+# platform, including a linux-musl variant for Alpine — and `ldd` on the
+# linux-x64-gnu build in this sandbox shows it only links libc/libgcc/libm/
+# libpthread (Skia is statically linked in), so it very likely needs no
+# extra `apk add` packages here. Still genuinely unverified on musl/Alpine
+# specifically without a real build — if the worker fails to boot with a
+# native-module error, this is the first thing to check.
 
 FROM node:22-alpine AS base
 

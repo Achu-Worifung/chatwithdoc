@@ -93,7 +93,7 @@ This document is the plan to hand to an implementation agent in phases; no code 
 1. `POST /documents` (filename/mime/size) → backend checks plan limits (doc count, storage quota) → creates a `documents` row (`status = pending_upload`) → returns an Azure Blob SAS PUT URL.
 2. Frontend uploads the file directly to Azure Blob Storage with that URL (requires the `x-ms-blob-type: BlockBlob` header).
 3. `POST /documents/:id/confirm` → backend flips status to `uploaded`, enqueues a BullMQ `ingest-document` job.
-4. Worker: download from Azure Blob Storage → parse text (PDF via `pdf-parse`/`pdfjs`, DOCX via `mammoth`, plaintext passthrough) → chunk (~500–1000 tokens, overlap, page metadata retained) → batch-embed via OpenAI → insert into `document_chunks` (text + vector + metadata) in a transaction → set `documents.status = ready` (or `failed` with retry/backoff via BullMQ).
+4. Worker: download from Azure Blob Storage → extract text via a pluggable per-mime-type extractor registry (`apps/worker/src/ingestion/extractors/` — PDF via `pdfjs-dist` with `gpt-4o-mini` vision captioning for image-heavy/scanned pages, DOCX via `mammoth`, Markdown/plaintext passthrough, HTML via `cheerio`, CSV via `csv-parse`, PowerPoint via `jszip`) → chunk (~500–1000 tokens, overlap, page/slide metadata retained) → batch-embed via OpenAI → insert into `document_chunks` (text + vector + metadata) in a transaction → set `documents.status = ready` (or `failed` with retry/backoff via BullMQ).
 5. Frontend polls `GET /documents/:id` (or SSE) to show "Processing…" → "Ready".
 
 ### 3.3 Chat (RAG)

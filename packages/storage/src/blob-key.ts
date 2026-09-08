@@ -1,11 +1,6 @@
-const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
-  'application/pdf': 'pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-  'text/plain': 'txt',
-};
+import { EXTENSION_BY_MIME_TYPE, ALLOWED_DOCUMENT_MIME_TYPES } from '@chatwithdoc/shared-types';
 
-/** Mime types accepted for document upload/ingestion. */
-export const ALLOWED_DOCUMENT_MIME_TYPES = Object.keys(EXTENSION_BY_MIME_TYPE);
+export { ALLOWED_DOCUMENT_MIME_TYPES };
 
 export function getFileExtension(mimeType: string): string {
   const ext = EXTENSION_BY_MIME_TYPE[mimeType];

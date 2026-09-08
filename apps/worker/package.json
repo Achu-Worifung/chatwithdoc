@@ -2,6 +2,9 @@
   "name": "@chatwithdoc/worker",
   "version": "0.0.0",
   "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "build": "tsc -p tsconfig.json",
@@ -14,16 +17,19 @@
     "@chatwithdoc/db": "workspace:*",
     "@chatwithdoc/shared-types": "workspace:*",
     "@chatwithdoc/storage": "workspace:*",
+    "@napi-rs/canvas": "^1.0.8",
     "bullmq": "^5.34.0",
+    "cheerio": "^1.2.0",
+    "csv-parse": "^7.0.2",
     "ioredis": "^5.4.1",
     "js-tiktoken": "^1.0.21",
+    "jszip": "^3.10.1",
     "mammoth": "^1.9.0",
     "openai": "^4.77.0",
-    "pdf-parse": "^1.1.1"
+    "pdfjs-dist": "^6.3.289"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "@types/pdf-parse": "^1.1.4",
     "azurite": "^3.37.0",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"

@@ -21,7 +21,7 @@ environment.
 
 ## Prerequisites
 
-- Node.js 20+, [pnpm](https://pnpm.io) 10 (`corepack enable` picks up the pinned version from `package.json`)
+- Node.js 22.13+ ([pdfjs-dist](https://www.npmjs.com/package/pdfjs-dist) requires stable `require(esm)`, only available from 22.13 onward — see `apps/worker/package.json`'s `engines`), [pnpm](https://pnpm.io) 10 (`corepack enable` picks up the pinned version from `package.json`)
 - Postgres 16 with the [pgvector](https://github.com/pgvector/pgvector) extension, and Redis 7 — either via `docker-compose.yml` (needs Docker), or run natively (this repo's own dev sandbox has no Docker daemon, so every phase of this build was verified against natively-installed Postgres/Redis instead)
 
 ## Local setup

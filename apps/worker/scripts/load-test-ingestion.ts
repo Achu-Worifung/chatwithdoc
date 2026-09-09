@@ -1,39 +1,42 @@
 /**
  * Load-tests the document ingestion pipeline end-to-end: seeds a fixture
- * blob into a natively-run Azurite instance (same "native instead of
- * Docker" pattern as this repo's local Postgres/Redis), inserts N real
- * Document rows, enqueues N real BullMQ jobs against local Redis, and runs
- * an in-process BullMQ Worker (using the exact same processDocumentIngestion
- * function the real worker runs) at a configurable concurrency to process
- * them — then reports wall-clock, p50/p95 latency, throughput, and failures.
+ * blob into S3-compatible storage, inserts N real Document rows, enqueues N
+ * real BullMQ jobs against local Redis, and runs an in-process BullMQ Worker
+ * (using the exact same processDocumentIngestion function the real worker
+ * runs) at a configurable concurrency to process them — then reports
+ * wall-clock, p50/p95 latency, throughput, and failures.
+ *
+ * Storage defaults to the MinIO service in docker-compose.yml
+ * (`docker compose up minio`); point the S3_* env vars elsewhere to run it
+ * against a real bucket instead. The fixture bucket is created if missing.
  *
  * Usage:
  *   pnpm load-test -- --count 20 --concurrency 5          # real OpenAI key
  *   pnpm load-test -- --count 20 --concurrency 5 --mock   # no key needed
  */
 import { randomUUID } from 'node:crypto';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { Worker, Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { prisma } from '@chatwithdoc/db';
 import { BlobStorageClient, buildDocumentBlobKey } from '@chatwithdoc/storage';
 import { DOCUMENT_INGESTION_QUEUE } from '@chatwithdoc/shared-types';
 // Deliberately NOT a static top-level import: apps/worker/src/env.ts reads
-// process.env.AZURE_STORAGE_* once at module-load time, so
-// processDocumentIngestion must only be imported (dynamically, below) after
-// this script has pointed those vars at Azurite — a static import here
-// would be hoisted above that assignment and capture undefined.
+// process.env.S3_* once at module-load time, so processDocumentIngestion
+// must only be imported (dynamically, below) after this script has pointed
+// those vars at the fixture bucket — a static import here would be hoisted
+// above that assignment and capture undefined.
 type ProcessorModule = typeof import('../src/processors/document-ingestion.processor');
 
-const AZURITE_BLOB_PORT = 10000;
-const AZURITE_CONNECTION_STRING =
-  'DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;' +
-  'AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;' +
-  `BlobEndpoint=http://127.0.0.1:${AZURITE_BLOB_PORT}/devstoreaccount1;`;
-const CONTAINER_NAME = 'load-test-documents';
+const STORAGE = {
+  endpoint: process.env.S3_ENDPOINT ?? 'http://127.0.0.1:9000',
+  region: process.env.S3_REGION ?? 'us-east-1',
+  accessKeyId: process.env.S3_ACCESS_KEY_ID ?? 'chatwithdoc',
+  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? 'chatwithdoc',
+  bucket: process.env.S3_BUCKET ?? 'load-test-documents',
+  // Defaults on, matching the MinIO endpoint default above; set to '0' when
+  // pointing this at a real Spaces/S3 bucket, which uses virtual-host style.
+  forcePathStyle: (process.env.S3_FORCE_PATH_STYLE ?? '1') === '1',
+};
 const LOAD_TEST_USER_ID = 'load-test-user';
 
 interface Args {
@@ -71,58 +74,6 @@ function buildFixtureText(): string {
   return Array.from({ length: 12 }, () => paragraph).join('\n\n');
 }
 
-async function startAzurite(): Promise<{ process: ChildProcess | null; location: string }> {
-  const location = mkdtempSync(path.join(tmpdir(), 'chatwithdoc-load-test-azurite-'));
-  const bin = path.resolve(__dirname, '../node_modules/.bin/azurite-blob');
-
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      bin,
-      [
-        '--silent',
-        '--location',
-        location,
-        '--blobHost',
-        '127.0.0.1',
-        '--blobPort',
-        String(AZURITE_BLOB_PORT),
-        '--disableTelemetry',
-      ],
-      { stdio: ['ignore', 'pipe', 'pipe'] },
-    );
-
-    const timeout = setTimeout(() => {
-      cleanup();
-      resolve({ process: child, location }); // assume ready even without explicit log match
-    }, 5000);
-
-    function cleanup(): void {
-      clearTimeout(timeout);
-      child.stdout?.removeAllListeners('data');
-      child.stderr?.removeAllListeners('data');
-    }
-
-    child.stdout?.on('data', (chunk: Buffer) => {
-      if (chunk.toString().includes('successfully listening')) {
-        cleanup();
-        resolve({ process: child, location });
-      }
-    });
-    child.stderr?.on('data', (chunk: Buffer) => {
-      const text = chunk.toString();
-      if (text.includes('EADDRINUSE')) {
-        // A matching Azurite instance is already running (e.g. from a
-        // previous run that didn't clean up) — reuse it, don't own it.
-        cleanup();
-        resolve({ process: null, location });
-      }
-    });
-    child.on('error', (err) => {
-      cleanup();
-      reject(err);
-    });
-  });
-}
 
 function percentile(sorted: number[], p: number): number {
   if (sorted.length === 0) return 0;
@@ -139,11 +90,8 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  console.log(`[load-test] starting Azurite on :${AZURITE_BLOB_PORT}...`);
-  const azurite = await startAzurite();
-
   console.log(`[load-test] seeding fixture blob + ${count} document rows (mock embeddings: ${mock})...`);
-  const blobClient = new BlobStorageClient(AZURITE_CONNECTION_STRING, CONTAINER_NAME);
+  const blobClient = new BlobStorageClient(STORAGE);
   await blobClient.createContainerIfNotExists();
 
   await prisma.user.upsert({
@@ -174,13 +122,16 @@ async function main(): Promise<void> {
     documentIds.push(documentId);
   }
 
-  // The real worker downloads via AZURE_STORAGE_CONNECTION_STRING /
-  // AZURE_STORAGE_CONTAINER read from env — point those at Azurite so
-  // processDocumentIngestion (imported dynamically below, unmodified)
-  // resolves blobs from the fixture container we just seeded. Must happen
-  // before that import — see the type-only import comment above.
-  process.env.AZURE_STORAGE_CONNECTION_STRING = AZURITE_CONNECTION_STRING;
-  process.env.AZURE_STORAGE_CONTAINER = CONTAINER_NAME;
+  // The real worker reads its storage config from the S3_* env vars — point
+  // those at the fixture bucket so processDocumentIngestion (imported
+  // dynamically below, unmodified) resolves the blobs we just seeded. Must
+  // happen before that import — see the type-only import comment above.
+  process.env.S3_ENDPOINT = STORAGE.endpoint;
+  process.env.S3_REGION = STORAGE.region;
+  process.env.S3_ACCESS_KEY_ID = STORAGE.accessKeyId;
+  process.env.S3_SECRET_ACCESS_KEY = STORAGE.secretAccessKey;
+  process.env.S3_BUCKET = STORAGE.bucket;
+  process.env.S3_FORCE_PATH_STYLE = STORAGE.forcePathStyle ? '1' : '0';
   const { processDocumentIngestion }: ProcessorModule = await import(
     '../src/processors/document-ingestion.processor'
   );
@@ -257,10 +208,6 @@ async function main(): Promise<void> {
   await prisma.document.deleteMany({ where: { userId: LOAD_TEST_USER_ID } });
   await prisma.user.delete({ where: { id: LOAD_TEST_USER_ID } });
   await prisma.$disconnect();
-  if (azurite.process) {
-    azurite.process.kill();
-  }
-  rmSync(azurite.location, { recursive: true, force: true });
 
   process.exit(failed > 0 ? 1 : 0);
 }

@@ -28,7 +28,10 @@ Postgres/Redis, but no actual `docker build`).
   `CREATE EXTENSION IF NOT EXISTS vector;` once, which the first migration
   already does).
 - **Redis** → [Upstash](https://upstash.com).
-- **Object storage** → a real Azure Storage account + Blob container.
+- **Object storage** → any S3-compatible bucket (production uses
+  DigitalOcean Spaces). The browser uploads straight to it via a presigned
+  PUT, so the bucket needs a CORS rule allowing `PUT` from your site's
+  origin.
 
 ## One-time setup
 
@@ -45,8 +48,12 @@ Postgres/Redis, but no actual `docker build`).
    pooled connection string into `DATABASE_URL`.
 3. **Upstash**: create a Redis database, copy its connection string into
    `REDIS_URL`.
-4. **Azure**: create a Storage account + Blob container, copy the
-   connection string into `AZURE_STORAGE_CONNECTION_STRING`.
+4. **Object storage**: create the bucket and an access key pair, then set
+   `S3_ENDPOINT` (the regional endpoint, without the bucket in it),
+   `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and
+   `S3_BUCKET`. Add a CORS rule on the bucket allowing `PUT` from your
+   production origin, or browser uploads fail with a CORS error that never
+   reaches your server logs.
 5. **Clerk / OpenAI / Stripe**: create production API keys/webhook
    endpoints for each (see `.env.example` for exactly which vars each one
    needs). For Stripe specifically, create a **new** webhook endpoint
@@ -67,12 +74,15 @@ flyctl secrets set --config fly.api.toml \
   DATABASE_URL=... REDIS_URL=... \
   CLERK_SECRET_KEY=... OPENAI_API_KEY=... \
   STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_ID_PRO=... \
-  AZURE_STORAGE_CONNECTION_STRING=... \
+  S3_ENDPOINT=... S3_REGION=... \
+  S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... S3_BUCKET=... \
   SENTRY_DSN=...
 
 flyctl secrets set --config fly.worker.toml \
   DATABASE_URL=... REDIS_URL=... \
-  OPENAI_API_KEY=... AZURE_STORAGE_CONNECTION_STRING=...
+  OPENAI_API_KEY=... \
+  S3_ENDPOINT=... S3_REGION=... \
+  S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... S3_BUCKET=...
 ```
 
 Vercel env vars (Project Settings → Environment Variables):
@@ -125,7 +135,8 @@ separate env var values on the same accounts:
 - Stripe **test mode** with its own webhook endpoint (test mode has a
   different signing secret than live mode, even for the same Stripe
   account).
-- A separate Azure Blob container, e.g. `chatwithdoc-documents-staging`.
+- A separate bucket, e.g. `chatwithdoc-documents-staging`, with its own
+  CORS rule for the staging origin.
 - Separate Fly apps (`chatwithdoc-api-staging`, `chatwithdoc-worker-staging`)
   with their own `fly.toml`s (copy `fly.api.toml`/`fly.worker.toml` and
   change `app`), or a second `flyctl launch` targeting a staging org/name.
@@ -140,7 +151,7 @@ separate env var values on the same accounts:
   most common cause (the api fails its Zod env validation at boot and
   exits immediately, before the HTTP server binds).
 - **Documents stay stuck in `uploaded`/`processing`**: the worker isn't
-  running or can't reach Redis/Azure — check `flyctl logs --config
+  running or can't reach Redis/object storage — check `flyctl logs --config
   fly.worker.toml`.
 - **Stripe webhooks failing signature verification**: `STRIPE_WEBHOOK_SECRET`
   doesn't match the endpoint Stripe is actually sending to — each webhook

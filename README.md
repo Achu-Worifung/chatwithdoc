@@ -6,9 +6,11 @@ Subscription billing (Free / Pro tiers) gates usage; everything runs as
 three independently-deployable services in a single monorepo.
 
 See [`PLAN.md`](./PLAN.md) for the full architecture writeup (data model,
-RAG pipeline design, billing/entitlement model, security notes) and
-[`DEPLOY.md`](./DEPLOY.md) for taking this to a real staging/production
-environment.
+RAG pipeline design, billing/entitlement model, security notes),
+[`RUNNING.md`](./RUNNING.md) for a step-by-step local setup walkthrough
+(Windows/PowerShell, with a troubleshooting section for the gotchas that
+actually come up on a fresh machine), and [`DEPLOY.md`](./DEPLOY.md) for
+taking this to a real staging/production environment.
 
 ## Stack
 

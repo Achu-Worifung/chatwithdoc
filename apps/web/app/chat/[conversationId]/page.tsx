@@ -7,6 +7,7 @@ import { useAuth } from '@clerk/nextjs';
 import type { ConversationDto, MessageDto, SourceSnippetDto } from '@chatwithdoc/shared-types';
 import { isLimitExceededError, useApiClient } from '@/lib/use-api-client';
 import { streamChatMessage } from '@/lib/chat-stream';
+import { AppHeader } from '../../_components/app-header';
 
 interface DisplayMessage {
   id: string;
@@ -87,12 +88,12 @@ export default function ChatPage() {
               // rather than leaving an unlabeled partial response.
               return prev.map((m) =>
                 m.id === assistantId
-                  ? { ...m, id: event.messageId!, content: `${m.content}\n\n*(response was interrupted)*` }
+                  ? { ...m, id: event.messageId!, content: `${m.content}\n\n— response interrupted —` }
                   : m,
               );
             }
             // Nothing was saved (failure before any content streamed) —
-            // drop the empty placeholder instead of leaving a blank bubble.
+            // drop the empty placeholder instead of leaving a blank line.
             return prev.filter((m) => m.id !== assistantId);
           });
         }
@@ -111,88 +112,112 @@ export default function ChatPage() {
       : 'Ask a question about this document…';
 
   return (
-    <main className="mx-auto flex h-screen max-w-2xl flex-col p-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-lg font-semibold">{conversation?.title ?? 'Chat'}</h1>
-        <div className="flex items-center gap-4">
-          <Link href="/chat" className="text-sm underline">
-            Conversations
-          </Link>
-          <Link href="/documents" className="text-sm underline">
-            My documents
-          </Link>
-          <Link href="/billing" className="text-sm underline">
-            Billing
-          </Link>
-        </div>
-      </div>
+    <div className="flex h-dvh flex-col bg-paper">
+      <AppHeader current="chat" />
 
-      <div className="flex-1 overflow-y-auto rounded-md border p-4">
-        {messages.map((m) => (
-          <div key={m.id} className={`mb-3 ${m.role === 'user' ? 'text-right' : 'text-left'}`}>
-            <span
-              className={`inline-block rounded-md px-3 py-2 text-sm ${
-                m.role === 'user' ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-900'
-              }`}
-            >
-              {m.content || (sending && m.role === 'assistant' ? '…' : '')}
-            </span>
-            {m.role === 'assistant' && m.sources && m.sources.length > 0 && (
-              <details className="mt-1 text-left text-xs text-neutral-500">
-                <summary className="cursor-pointer">Sources ({m.sources.length})</summary>
-                <ul className="mt-1 flex flex-col gap-1 pl-4">
-                  {m.sources.map((s) => (
-                    <li key={s.chunkId} className="border-l pl-2">
-                      <span className="font-medium">
-                        {s.documentFilename}
-                        {s.pageNumber ? `, page ${s.pageNumber}` : ''}
-                      </span>
-                      <p className="text-neutral-400">{s.snippet}</p>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </div>
-        ))}
-        <div ref={bottomRef} />
-      </div>
-
-      {error && (
-        <p className="mt-2 text-sm text-red-600">
-          {error}
-          {limitExceeded && (
-            <>
-              {' — '}
-              <Link href="/pricing" className="underline">
-                upgrade your plan
-              </Link>
-            </>
+      <main className="mx-auto flex w-full max-w-measure flex-1 flex-col px-5 sm:px-8">
+        <div className="border-b border-rule py-4">
+          <h1 className="font-reading text-[1.25rem] leading-tight tracking-[-0.01em] text-ink">
+            {conversation?.title ?? 'Chat'}
+          </h1>
+          {conversation && conversation.documentTitles.length > 0 && (
+            <p className="mt-1 font-chrome text-xs uppercase tracking-label text-ink-faint">
+              {conversation.documentTitles.join(' · ')}
+            </p>
           )}
-        </p>
-      )}
+        </div>
 
-      <div className="mt-4 flex gap-2">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void handleSend();
-            }
-          }}
-          placeholder={placeholder}
-          className="flex-1 rounded-md border px-3 py-2 text-sm"
-        />
-        <button
-          onClick={() => void handleSend()}
-          disabled={sending}
-          className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
-        >
-          Send
-        </button>
-      </div>
-    </main>
+        <div className="min-h-0 flex-1 overflow-y-auto py-8">
+          {messages.length === 0 && !error && (
+            <p className="font-reading text-[1.0625rem] italic leading-relaxed text-ink-soft">
+              Ask a question below to begin. Each answer cites the passages it draws on.
+            </p>
+          )}
+
+          {messages.map((m, i) =>
+            m.role === 'user' ? (
+              <p
+                key={m.id}
+                className={`font-chrome text-[0.9375rem] font-medium leading-relaxed text-ink ${
+                  i === 0 ? '' : 'mt-8 border-t border-rule pt-8'
+                }`}
+              >
+                {m.content}
+              </p>
+            ) : (
+              <div key={m.id} className="mt-3">
+                <div className="max-w-measure whitespace-pre-wrap font-reading text-[1.0625rem] leading-relaxed text-ink-soft">
+                  {m.content ||
+                    (sending ? <span className="italic text-ink-faint">‹reading…›</span> : null)}
+                </div>
+
+                {m.sources && m.sources.length > 0 && (
+                  <details className="mt-4">
+                    <summary className="cursor-pointer font-chrome text-xs uppercase tracking-label text-ink-faint transition-colors hover:text-ink-soft">
+                      Sources ({m.sources.length})
+                    </summary>
+                    <ul className="mt-3 flex flex-col gap-3 border-t border-rule pt-3">
+                      {m.sources.map((s) => (
+                        <li key={s.chunkId} className="border-l border-rule pl-3">
+                          <p className="font-reading text-[0.9375rem] text-ink">
+                            {s.documentFilename}
+                            {s.pageNumber != null && (
+                              <span className="tnum text-rubric">&ensp;p. {s.pageNumber}</span>
+                            )}
+                          </p>
+                          <p className="mt-1 font-reading text-[0.8125rem] leading-normal text-ink-soft">
+                            {s.snippet}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            ),
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        {error && (
+          <p className="border-t border-rule py-3 font-reading text-[0.9375rem] text-rubric">
+            {error}
+            {limitExceeded && (
+              <>
+                {' — '}
+                <Link
+                  href="/pricing"
+                  className="underline decoration-rubric underline-offset-4 hover:text-ink"
+                >
+                  upgrade your plan
+                </Link>
+              </>
+            )}
+          </p>
+        )}
+
+        <div className="flex gap-2 border-t border-rule py-4">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void handleSend();
+              }
+            }}
+            placeholder={placeholder}
+            className="flex-1 border border-rule bg-paper px-3 py-2 font-reading text-[0.9375rem] text-ink placeholder:text-ink-faint focus:border-ink focus:outline-none"
+          />
+          <button
+            onClick={() => void handleSend()}
+            disabled={sending}
+            className="border border-ink bg-ink px-4 py-2 font-chrome text-sm font-medium text-paper transition-colors hover:border-rubric hover:bg-rubric disabled:opacity-40"
+          >
+            Send
+          </button>
+        </div>
+      </main>
+    </div>
   );
 }

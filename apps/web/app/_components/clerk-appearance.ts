@@ -49,3 +49,23 @@ export const authAppearance = {
     showOptionalFields: true,
   },
 } as const;
+
+/**
+ * Applied at <ClerkProvider> so every Clerk component inherits the world —
+ * chiefly <UserButton> in the authenticated app header, whose popover
+ * otherwise renders as a rounded, drop-shadowed card in Clerk's stock theme.
+ * The `variables` carry palette / square corners / chrome face; the element
+ * keys strip the shadow and round the few parts variables don't reach.
+ * <SignIn>/<SignUp> layer authAppearance on top of this.
+ */
+export const baseAppearance = {
+  variables: authAppearance.variables,
+  elements: {
+    userButtonPopoverCard: 'rounded-none border border-rule bg-paper-raised shadow-none',
+    userButtonPopoverActionButton:
+      'rounded-none font-chrome text-ink-soft hover:bg-paper-sunk hover:text-ink',
+    userButtonPopoverFooter: { background: 'transparent' },
+    userButtonAvatarBox: 'rounded-none',
+    userButtonTrigger: 'rounded-none focus:shadow-none',
+  },
+} as const;

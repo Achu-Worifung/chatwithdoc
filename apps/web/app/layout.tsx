@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { EB_Garamond, Archivo } from 'next/font/google';
 import { ClerkProvider } from '@clerk/nextjs';
+import { baseAppearance } from './_components/clerk-appearance';
 import './globals.css';
 
 // The Variorum world: a garalde for the reading and sigla (the working face
@@ -74,7 +75,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ClerkProvider>
+    <ClerkProvider appearance={baseAppearance}>
       <html lang="en" className={`${ebGaramond.variable} ${archivo.variable}`}>
         <body suppressHydrationWarning>{children}</body>
       </html>

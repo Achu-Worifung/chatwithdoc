@@ -6,9 +6,11 @@ Subscription billing (Free / Pro tiers) gates usage; everything runs as
 three independently-deployable services in a single monorepo.
 
 See [`PLAN.md`](./PLAN.md) for the full architecture writeup (data model,
-RAG pipeline design, billing/entitlement model, security notes) and
-[`DEPLOY.md`](./DEPLOY.md) for taking this to a real staging/production
-environment.
+RAG pipeline design, billing/entitlement model, security notes),
+[`RUNNING.md`](./RUNNING.md) for a step-by-step local setup walkthrough
+(Windows/PowerShell, with a troubleshooting section for the gotchas that
+actually come up on a fresh machine), and [`DEPLOY.md`](./DEPLOY.md) for
+taking this to a real staging/production environment.
 
 ## Stack
 
@@ -21,19 +23,23 @@ environment.
 
 ## Prerequisites
 
-- Node.js 20+, [pnpm](https://pnpm.io) 10 (`corepack enable` picks up the pinned version from `package.json`)
+- Node.js 22.13+ ([pdfjs-dist](https://www.npmjs.com/package/pdfjs-dist) requires stable `require(esm)`, only available from 22.13 onward — see `apps/worker/package.json`'s `engines`), [pnpm](https://pnpm.io) 10 (`corepack enable` picks up the pinned version from `package.json`)
 - Postgres 16 with the [pgvector](https://github.com/pgvector/pgvector) extension, and Redis 7 — either via `docker-compose.yml` (needs Docker), or run natively (this repo's own dev sandbox has no Docker daemon, so every phase of this build was verified against natively-installed Postgres/Redis instead)
 
 ## Local setup
 
 ```bash
 cp .env.example .env
+# The Prisma CLI (migrate/generate/studio) only reads a .env file sitting
+# next to prisma/schema.prisma — the repo-root .env above is for the running
+# apps (api/worker read it via dotenv at startup), not for Prisma's own CLI.
+cp packages/db/.env.example packages/db/.env
 pnpm install
 
 # Postgres + Redis — pick one:
 docker compose up -d                      # if you have Docker
 # ...or start your own local Postgres 16 (with pgvector) + Redis 7 and
-# update DATABASE_URL/REDIS_URL in .env to match
+# update DATABASE_URL/REDIS_URL in .env AND packages/db/.env to match
 
 pnpm db:migrate     # applies packages/db/prisma/migrations/
 pnpm db:seed        # seeds the Free/Pro Plan rows billing depends on

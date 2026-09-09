@@ -36,6 +36,12 @@ export function SiteFooter() {
           <Link href="/pricing" className="underline decoration-rule underline-offset-4 hover:text-rubric hover:decoration-rubric">
             Pricing
           </Link>
+          <Link href="/privacy" className="underline decoration-rule underline-offset-4 hover:text-rubric hover:decoration-rubric">
+            Privacy
+          </Link>
+          <Link href="/terms" className="underline decoration-rule underline-offset-4 hover:text-rubric hover:decoration-rubric">
+            Terms
+          </Link>
           <Link href="/sign-in" className="underline decoration-rule underline-offset-4 hover:text-rubric hover:decoration-rubric">
             Sign in
           </Link>

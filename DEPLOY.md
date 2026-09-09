@@ -67,11 +67,28 @@ Postgres/Redis, but no actual `docker build`).
 
 ## Secrets
 
+**Set `FRONTEND_ORIGIN` on the api, and set it to your real site origin.**
+It is the one production variable that fails *silently*: unlike
+`DATABASE_URL`/`REDIS_URL`, it has a default (`http://localhost:3000`), so
+the api boots fine and `/health` returns `{"status":"ok"}` with it wrong.
+Three things then break at once, none of them at boot:
+
+- **CORS** (`main.ts`) — the deployed web app's requests are rejected by
+  the browser.
+- **Clerk's authorized-party check** (`clerk-auth.guard.ts`) — auth fails.
+- **Stripe's return URLs** (`billing.service.ts`) — checkout and the
+  billing portal send customers to `localhost` *after* they have paid.
+
+Give it the scheme and no trailing slash — `https://example.com`, not
+`https://example.com/`. A browser's `Origin` header never carries a
+trailing slash, so CORS compares the two as different origins and fails.
+
 Fly secrets (never in `fly.*.toml`, which is checked into git):
 
 ```bash
 flyctl secrets set --config fly.api.toml \
   DATABASE_URL=... REDIS_URL=... \
+  FRONTEND_ORIGIN=https://your-real-domain.com \
   CLERK_SECRET_KEY=... OPENAI_API_KEY=... \
   STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_ID_PRO=... \
   S3_ENDPOINT=... S3_REGION=... \
@@ -143,6 +160,9 @@ separate env var values on the same accounts:
 - A separate Sentry project (or the same project with an `environment` tag
   — either works; separate projects keep staging noise out of production
   alerting).
+- `FRONTEND_ORIGIN` set to the *staging* site's origin. It is per
+  environment, and pointing staging at the production origin breaks
+  staging's CORS and auth in exactly the ways described under "Secrets".
 
 ## Troubleshooting a bad deploy
 
@@ -157,3 +177,12 @@ separate env var values on the same accounts:
   doesn't match the endpoint Stripe is actually sending to — each webhook
   endpoint (test mode, live mode, and any Stripe CLI forwarding) has its
   own secret.
+- **Every api call from the browser fails CORS, or sign-in never sticks, or
+  paying customers land on `localhost` after checkout**: all three are
+  `FRONTEND_ORIGIN` unset or wrong on the api — see the note under
+  "Secrets". Nothing logs an error for this; the api considers itself
+  healthy throughout.
+- **`POST /documents` 500s with a storage config error**: one of the five
+  `S3_*` secrets is missing — the message names which. If the upload URL is
+  issued but the browser's `PUT` fails, that's the bucket's CORS rule, not
+  the api.

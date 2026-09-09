@@ -60,10 +60,14 @@ Postgres/Redis, but no actual `docker build`).
    pointed at your deployed api's `/webhooks/stripe` URL — its signing
    secret is different from any endpoint you used locally.
 6. **Sentry**: create two projects (one Node.js, one Next.js), copy each
-   DSN. `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT` are only needed
-   if you want `apps/web`'s build to upload sourcemaps — generate an
-   auth token under Sentry's Settings → Auth Tokens with the
-   `project:releases` scope.
+   DSN. The Node DSN goes to *both* the api and the worker — they tag their
+   events `service=api` / `service=worker`, so one project serves both.
+   Without a DSN on the worker, a failed ingestion is reported nowhere: the
+   document just sits at `failed` with its `errorMessage` column set.
+
+   `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT` are only needed if you
+   want `apps/web`'s build to upload sourcemaps — generate an auth token
+   under Sentry's Settings → Auth Tokens with the `project:releases` scope.
 
 ## Secrets
 
@@ -99,7 +103,8 @@ flyctl secrets set --config fly.worker.toml \
   DATABASE_URL=... REDIS_URL=... \
   OPENAI_API_KEY=... \
   S3_ENDPOINT=... S3_REGION=... \
-  S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... S3_BUCKET=...
+  S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... S3_BUCKET=... \
+  SENTRY_DSN=...
 ```
 
 Vercel env vars (Project Settings → Environment Variables):

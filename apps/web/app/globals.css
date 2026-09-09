@@ -1,3 +1,111 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+  The Variorum — a critical-edition apparatus.
+  Cool stone ground, near-black ink, one rubric red reserved for sigla,
+  locators, and line-keys. Hairlines only: no shadow, gradient, or glass.
+*/
+@layer base {
+  :root {
+    --paper: #e7e7e2;
+    --paper-sunk: #deded7;
+    --paper-raised: #efefea;
+    --ink: #1a1a17;
+    --ink-soft: #56564d;
+    --ink-faint: #63635a;
+    --rule: #c3c3b8;
+    --rubric: #9e2b25;
+    --rubric-wash: rgba(158, 43, 37, 0.1);
+
+    --font-reading: var(--font-eb-garamond), 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    --font-chrome: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    tab-size: 4;
+  }
+
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-reading);
+    font-size: 1.1875rem;
+    line-height: 1.6;
+    font-feature-settings: 'kern' 1, 'liga' 1, 'onum' 1;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Browser surfaces belong to the design system, not the browser. */
+  ::selection {
+    background-color: var(--rubric-wash);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--rubric);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--paper-sunk);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--rule);
+    border: 3px solid var(--paper-sunk);
+    border-radius: 0;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--ink-faint);
+  }
+
+  * {
+    scrollbar-color: var(--rule) var(--paper-sunk);
+  }
+
+  /* Tabular lining figures for line numbers, locators, and plan facts. */
+  .tnum {
+    font-family: var(--font-chrome);
+    font-feature-settings: 'tnum' 1, 'lnum' 1;
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  /* Region rubrics — APPARATUS / WITNESSES / LINE. Labels a list, a card
+     stack, or a rail; never sits above a heading. */
+  .rubric-label {
+    font-family: var(--font-chrome);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  /* True small-cap sigla, set in the reading face like a real apparatus. */
+  .siglum {
+    font-family: var(--font-reading);
+    font-feature-settings: 'smcp' 1, 'c2sc' 1;
+    font-variant: small-caps;
+    letter-spacing: 0.06em;
+    color: var(--rubric);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

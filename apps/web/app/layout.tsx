@@ -1,6 +1,23 @@
 import type { Metadata } from 'next';
+import { EB_Garamond, Archivo } from 'next/font/google';
 import { ClerkProvider } from '@clerk/nextjs';
+import { baseAppearance } from './_components/clerk-appearance';
 import './globals.css';
+
+// The Variorum world: a garalde for the reading and sigla (the working face
+// of the apparatus-criticus tradition, and it carries true small caps),
+// a grotesque for chrome, labels, line numbers, and locators.
+const ebGaramond = EB_Garamond({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-eb-garamond',
+});
+
+const archivo = Archivo({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-archivo',
+});
 
 const SITE_NAME = 'ChatWithDoc';
 const SITE_DESCRIPTION =
@@ -58,9 +75,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ClerkProvider>
-      <html lang="en">
-        <body>{children}</body>
+    <ClerkProvider appearance={baseAppearance}>
+      <html lang="en" className={`${ebGaramond.variable} ${archivo.variable}`}>
+        <body suppressHydrationWarning>{children}</body>
       </html>
     </ClerkProvider>
   );

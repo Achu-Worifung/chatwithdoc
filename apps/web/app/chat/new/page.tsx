@@ -25,14 +25,22 @@ function NewConversationRedirect() {
   }, [searchParams]);
 
   if (error) {
-    return <p className="p-12 text-sm text-red-600">{error}</p>;
+    return <p className="p-12 font-reading text-[0.9375rem] text-rubric">{error}</p>;
   }
-  return <p className="p-12 text-sm text-neutral-500">Starting conversation…</p>;
+  return (
+    <p className="p-12 font-reading text-[1.0625rem] italic text-ink-soft">
+      Starting conversation…
+    </p>
+  );
 }
 
 export default function NewChatPage() {
   return (
-    <Suspense fallback={<p className="p-12 text-sm text-neutral-500">Loading…</p>}>
+    <Suspense
+      fallback={
+        <p className="p-12 font-reading text-[1.0625rem] italic text-ink-soft">Loading…</p>
+      }
+    >
       <NewConversationRedirect />
     </Suspense>
   );

@@ -2,31 +2,55 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import type { PortalSessionResponse, SubscriptionDto, UsageDto } from '@chatwithdoc/shared-types';
 import { useApiClient } from '@/lib/use-api-client';
+import { cn } from '@/lib/cn';
+import { AppHeader } from '../_components/app-header';
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
   return `${Math.round(bytes / (1024 * 1024))} MB`;
 }
 
-function UsageBar({ label, used, max }: { label: string; used: number; max: number }) {
+const formatCount = (n: number) => n.toLocaleString('en-US');
+
+function Meter({
+  label,
+  used,
+  max,
+  format = formatCount,
+}: {
+  label: string;
+  used: number;
+  max: number;
+  format?: (n: number) => string;
+}) {
   const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+  const over = max > 0 && used >= max;
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex justify-between text-sm">
-        <span>{label}</span>
-        <span className="text-neutral-500">
-          {used} / {max}
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="font-reading text-[0.9375rem] text-ink-soft">{label}</span>
+        <span className={cn('tnum text-[0.9375rem]', over ? 'text-rubric' : 'text-ink')}>
+          {format(used)} <span className="text-ink-faint">of</span> {format(max)}
         </span>
       </div>
-      <div className="h-2 w-full rounded-full bg-neutral-100">
+      <div className="h-[3px] w-full bg-rule">
         <div
-          className={`h-2 rounded-full ${pct >= 100 ? 'bg-red-500' : 'bg-neutral-900'}`}
+          className={cn('h-full', over ? 'bg-rubric' : 'bg-ink')}
           style={{ width: `${pct}%` }}
         />
       </div>
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline">
+      <span className="font-reading text-[0.9375rem] text-ink-soft">{label}</span>
+      <span className="mx-1.5 text-ink-faint">]</span>
+      <span className="tnum text-[0.9375rem] text-ink">{value}</span>
     </div>
   );
 }
@@ -67,61 +91,69 @@ function BillingContent() {
   };
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 p-12">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Billing</h1>
-        <div className="flex items-center gap-4">
-          <Link href="/pricing" className="text-sm underline">
-            Pricing
-          </Link>
-          <Link href="/documents" className="text-sm underline">
-            Documents
-          </Link>
-        </div>
-      </div>
+    <main className="mx-auto w-full max-w-measure flex-1 px-5 py-12 sm:px-8">
+      <h1 className="font-reading text-[clamp(1.5rem,2.2vw,1.9rem)] leading-tight tracking-[-0.01em] text-ink">
+        Billing
+      </h1>
 
       {checkoutStatus === 'success' && (
-        <p className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
-          Subscription updated — thanks!
+        <p className="mt-4 border-l border-rule pl-3 font-reading text-[0.9375rem] text-ink">
+          Subscription updated — thank you.
         </p>
       )}
       {checkoutStatus === 'cancel' && (
-        <p className="rounded-md border px-3 py-2 text-sm text-neutral-500">Checkout was canceled.</p>
+        <p className="mt-4 border-l border-rule pl-3 font-reading text-[0.9375rem] italic text-ink-faint">
+          Checkout was canceled.
+        </p>
       )}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="mt-4 font-reading text-[0.9375rem] text-rubric">{error}</p>}
 
       {subscription && (
-        <div className="rounded-md border p-4 text-sm">
-          <p className="font-medium">{subscription.planName} plan</p>
-          <p className="text-neutral-500">Status: {subscription.status}</p>
-          {subscription.currentPeriodEnd && (
-            <p className="text-neutral-500">
-              {subscription.cancelAtPeriodEnd ? 'Ends' : 'Renews'}{' '}
-              {new Date(subscription.currentPeriodEnd).toLocaleDateString()}
-            </p>
-          )}
+        <section className="mt-8 border border-rule bg-paper-raised p-5">
+          <h2 className="font-reading text-[1.25rem] leading-snug text-ink">
+            {subscription.planName} plan
+          </h2>
+          <div className="mt-3 flex flex-col gap-1">
+            <Fact label="Status" value={subscription.status.replace(/_/g, ' ')} />
+            {subscription.currentPeriodEnd && (
+              <Fact
+                label={subscription.cancelAtPeriodEnd ? 'Ends' : 'Renews'}
+                value={new Date(subscription.currentPeriodEnd).toLocaleDateString('en-US', {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric',
+                })}
+              />
+            )}
+          </div>
           <button
             onClick={() => void handleManageBilling()}
             disabled={openingPortal}
-            className="mt-3 rounded-md border px-3 py-1.5 text-sm disabled:opacity-50"
+            className="mt-4 border border-ink bg-ink px-4 py-1.5 font-chrome text-sm font-medium text-paper transition-colors hover:border-rubric hover:bg-rubric disabled:opacity-40"
           >
             {openingPortal ? 'Opening…' : 'Manage billing'}
           </button>
-        </div>
+        </section>
       )}
 
       {usage && (
-        <div className="flex flex-col gap-4 rounded-md border p-4">
-          <h2 className="text-sm font-medium">Usage this period</h2>
-          <UsageBar label="Documents" used={usage.documentsCount} max={usage.maxDocuments} />
-          <UsageBar label="Messages" used={usage.messagesUsed} max={usage.maxMessagesPerMonth} />
-          <div className="flex justify-between text-sm">
-            <span>Storage</span>
-            <span className="text-neutral-500">
-              {formatBytes(usage.storageBytesUsed)} / {formatBytes(usage.maxStorageBytes)}
-            </span>
+        <section className="mt-6 border border-rule p-5">
+          <h2 className="font-reading text-[1.25rem] leading-snug text-ink">Usage this period</h2>
+          <div className="mt-4 flex flex-col gap-4">
+            <Meter label="Documents" used={usage.documentsCount} max={usage.maxDocuments} />
+            <Meter
+              label="Questions"
+              used={usage.messagesUsed}
+              max={usage.maxMessagesPerMonth}
+            />
+            <Meter
+              label="Storage"
+              used={usage.storageBytesUsed}
+              max={usage.maxStorageBytes}
+              format={formatBytes}
+            />
           </div>
-        </div>
+        </section>
       )}
     </main>
   );
@@ -129,8 +161,17 @@ function BillingContent() {
 
 export default function BillingPage() {
   return (
-    <Suspense fallback={<p className="p-12 text-sm text-neutral-500">Loading…</p>}>
-      <BillingContent />
-    </Suspense>
+    <div className="flex min-h-screen flex-col bg-paper">
+      <AppHeader current="billing" />
+      <Suspense
+        fallback={
+          <p className="mx-auto w-full max-w-measure px-5 py-12 font-reading text-[1.0625rem] italic text-ink-soft sm:px-8">
+            Loading…
+          </p>
+        }
+      >
+        <BillingContent />
+      </Suspense>
+    </div>
   );
 }

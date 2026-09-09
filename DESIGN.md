@@ -37,6 +37,21 @@ typography:
     lineHeight: 1.6
     letterSpacing: "normal"
     fontFeature: "'kern' 1, 'liga' 1, 'onum' 1"
+  body-prose:
+    fontFamily: "EB Garamond, Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif"
+    fontSize: "1.0625rem"
+    fontWeight: 400
+    lineHeight: 1.6
+  body-apparatus:
+    fontFamily: "EB Garamond, Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif"
+    fontSize: "0.9375rem"
+    fontWeight: 400
+    lineHeight: 1.4
+  body-fine:
+    fontFamily: "EB Garamond, Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: 1.6
   label:
     fontFamily: "Archivo, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif"
     fontSize: "0.6875rem"

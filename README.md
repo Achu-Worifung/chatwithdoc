@@ -19,12 +19,12 @@ taking this to a real staging/production environment.
 - **apps/worker** — standalone BullMQ consumer: download → extract → chunk → embed → store, for every uploaded document
 - **packages/db** — Prisma schema + client (Postgres + pgvector), shared by api and worker
 - **packages/shared-types** — DTOs and constants shared across all three apps
-- **packages/storage** — Azure Blob Storage client + blob-key convention, shared by api and worker
+- **packages/storage** — S3-compatible object storage client + blob-key convention, shared by api and worker
 
 ## Prerequisites
 
 - Node.js 22.13+ ([pdfjs-dist](https://www.npmjs.com/package/pdfjs-dist) requires stable `require(esm)`, only available from 22.13 onward — see `apps/worker/package.json`'s `engines`), [pnpm](https://pnpm.io) 10 (`corepack enable` picks up the pinned version from `package.json`)
-- Postgres 16 with the [pgvector](https://github.com/pgvector/pgvector) extension, and Redis 7 — either via `docker-compose.yml` (needs Docker), or run natively (this repo's own dev sandbox has no Docker daemon, so every phase of this build was verified against natively-installed Postgres/Redis instead)
+- Postgres 16 with the [pgvector](https://github.com/pgvector/pgvector) extension, Redis 7, and an S3-compatible bucket for uploads — all three are in `docker-compose.yml` (Postgres, Redis, MinIO), or run your own natively (this repo's own dev sandbox has no Docker daemon, so every phase of this build was verified against natively-installed Postgres/Redis instead)
 
 ## Local setup
 
@@ -36,10 +36,11 @@ cp .env.example .env
 cp packages/db/.env.example packages/db/.env
 pnpm install
 
-# Postgres + Redis — pick one:
+# Postgres + Redis + MinIO — pick one:
 docker compose up -d                      # if you have Docker
-# ...or start your own local Postgres 16 (with pgvector) + Redis 7 and
-# update DATABASE_URL/REDIS_URL in .env AND packages/db/.env to match
+# ...or start your own local Postgres 16 (with pgvector), Redis 7 and any
+# S3-compatible store, then update DATABASE_URL/REDIS_URL/S3_* in .env AND
+# DATABASE_URL in packages/db/.env to match
 
 pnpm db:migrate     # applies packages/db/prisma/migrations/
 pnpm db:seed        # seeds the Free/Pro Plan rows billing depends on
@@ -62,7 +63,7 @@ actually used, until you add its keys.
 |---|---|---|
 | [Clerk](https://clerk.com) (auth) | `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Sign-in redirects work, but no real session is ever created — every protected API route returns 401 |
 | [OpenAI](https://platform.openai.com) | `OPENAI_API_KEY` | Document ingestion fails at the embedding step; chat requests 500 |
-| [Azure Blob Storage](https://azure.microsoft.com/products/storage/blobs) | `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_STORAGE_CONTAINER` | `POST /documents` 500s (can't issue an upload URL) |
+| S3-compatible storage ([Spaces](https://www.digitalocean.com/products/spaces), S3, MinIO) | `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET` | `POST /documents` 500s (can't issue an upload URL) |
 | [Stripe](https://stripe.com) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO` | Everyone stays on the Free plan; `POST /billing/checkout-session` 500s |
 | [Sentry](https://sentry.io) | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | No error tracking — apps behave identically otherwise |
 
@@ -111,9 +112,10 @@ pnpm load-test -- --count 20 --concurrency 5 --mock    # no key needed — mocke
 
 ## Deploying
 
-Dockerfiles (`apps/api/Dockerfile`, `apps/worker/Dockerfile`), Fly.io
-configs (`fly.api.toml`, `fly.worker.toml`), and a manual GitHub Actions
-deploy workflow (`.github/workflows/deploy.yml`) are all in this repo,
-ready to use — see [`DEPLOY.md`](./DEPLOY.md) for the actual runbook
-(accounts needed, secrets to set, first-deploy steps, staging environment
-setup).
+Deploys to **DigitalOcean App Platform** as one app with three components
+(web, api, worker), backed by managed Postgres, managed Redis/Valkey, and a
+Space. Dockerfiles (`apps/api/Dockerfile`, `apps/worker/Dockerfile`) and a
+reference app spec (`.do/app.yaml`) are in this repo; App Platform deploys
+on push to `main`, so there's no separate CD workflow. See
+[`DEPLOY.md`](./DEPLOY.md) for the actual runbook — accounts needed, secrets
+to set, first-deploy steps, staging environment setup.

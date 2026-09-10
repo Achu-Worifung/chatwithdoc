@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
-import { AzureBlobService } from './azure-blob.service';
+import { ObjectStorageService } from './object-storage.service';
 
 @Module({
-  providers: [AzureBlobService],
-  exports: [AzureBlobService],
+  providers: [ObjectStorageService],
+  exports: [ObjectStorageService],
 })
 export class StorageModule {}

@@ -84,10 +84,11 @@ export default function DocumentsPage() {
         createReq,
       );
 
-      // Azure requires this header on a direct block-blob PUT, or the upload is rejected.
+      // Content-Type is signed into the presigned URL — it has to match what the
+      // api signed (the same file.type sent above) or S3 rejects the PUT as a 403.
       const putRes = await fetch(uploadUrl, {
         method: 'PUT',
-        headers: { 'x-ms-blob-type': 'BlockBlob', 'Content-Type': file.type },
+        headers: { 'Content-Type': file.type },
         body: file,
       });
       if (!putRes.ok) {

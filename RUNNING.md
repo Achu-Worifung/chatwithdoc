@@ -53,12 +53,16 @@ The defaults in both files already match the `docker-compose.yml` in step 4
 (`chatwithdoc`/`chatwithdoc`/`chatwithdoc` on `localhost:5432`), so for a
 default Docker setup you don't need to edit anything yet.
 
-## 4. Postgres + Redis
+## 4. Postgres + Redis + object storage
 
 ```powershell
 docker compose up -d
-docker ps   # confirm both chatwithdoc-postgres-1 and chatwithdoc-redis-1 are Up
+docker ps   # chatwithdoc-postgres-1, -redis-1 and -minio-1 should all be Up
 ```
+
+MinIO is the local stand-in for DigitalOcean Spaces; uploads need it, and
+`.env.example`'s `S3_*` defaults already point at it. Its console is on
+<http://localhost:9001> if you want to look at what got uploaded.
 
 **If you already have a native PostgreSQL install on Windows** (the
 official installer runs it as an auto-start Windows service, commonly
@@ -140,7 +144,7 @@ before creating any third-party accounts:
 | Feature                          | Needs                                                              |
 |-----------------------------------|---------------------------------------------------------------------|
 | Sign up / sign in                 | `CLERK_SECRET_KEY` + `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (real Clerk project — the placeholders in `.env.example` let pages *load* but no real auth works) |
-| Document upload/ingestion         | `AZURE_STORAGE_CONNECTION_STRING` (or point `apps/worker`/`apps/api` at [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite) for a fully local stand-in) |
+| Document upload/ingestion         | The `S3_*` vars (run `docker compose up minio` for a fully local stand-in — `.env.example` already points at it, `S3_FORCE_PATH_STYLE=1` included) |
 | Chat answers + embeddings + PDF vision captioning | `OPENAI_API_KEY` |
 | Upgrading to Pro / billing portal | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO` |
 | Error tracking                    | `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` (optional, skipped entirely if unset) |
@@ -193,7 +197,7 @@ curl http://localhost:4000/health   # {"status":"ok"}
 
 **Documents stay stuck in `uploaded`/`processing` forever**
 `apps/worker` isn't running (check the `pnpm dev` output for a worker
-crash) or can't reach Redis/Azure Blob Storage.
+crash) or can't reach Redis/object storage.
 
 **`next build`/`next dev` errors about a missing/invalid Clerk key**
 `@clerk/nextjs` validates the publishable key's *format* even with the

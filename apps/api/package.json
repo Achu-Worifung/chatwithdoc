@@ -10,7 +10,6 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@azure/storage-blob": "^12.26.0",
     "@chatwithdoc/db": "workspace:*",
     "@chatwithdoc/shared-types": "workspace:*",
     "@chatwithdoc/storage": "workspace:*",

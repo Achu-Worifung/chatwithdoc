@@ -12,6 +12,8 @@ const isPublicRoute = createRouteMatcher([
   '/sign-in(.*)',
   '/sign-up(.*)',
   '/pricing',
+  '/privacy',
+  '/terms',
   '/icon',
   '/opengraph-image',
   '/robots.txt',

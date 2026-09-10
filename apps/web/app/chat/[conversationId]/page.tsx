@@ -15,12 +15,20 @@ import type {
 import { isLimitExceededError, useApiClient } from '@/lib/use-api-client';
 import { streamChatMessage } from '@/lib/chat-stream';
 import { AppHeader } from '../../_components/app-header';
+import { DocumentViewer } from '../../_components/document-viewer';
 
 interface DisplayMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   sources?: SourceSnippetDto[];
+}
+
+interface ViewerTarget {
+  documentId: string;
+  documentFilename: string;
+  pageNumber: number;
+  highlightRects: SourceSnippetDto['highlightRects'];
 }
 
 export default function ChatPage() {
@@ -39,6 +47,7 @@ export default function ChatPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [limitExceeded, setLimitExceeded] = useState(false);
+  const [viewerTarget, setViewerTarget] = useState<ViewerTarget | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -351,10 +360,32 @@ export default function ChatPage() {
                       Sources ({m.sources.length})
                     </summary>
                     <ul className="mt-3 flex flex-col gap-3 border-t border-rule pt-3">
-                      {m.sources.map((s) => (
+                      {m.sources.map((s) => {
+                        // The viewer renders a real PDF via react-pdf — only
+                        // offer it for sources that are actually a PDF page.
+                        const canView =
+                          s.pageNumber != null &&
+                          allDocuments.find((d) => d.id === s.documentId)?.mimeType === 'application/pdf';
+                        return (
                         <li key={s.chunkId} className="border-l border-rule pl-3">
                           <p className="font-reading text-[0.9375rem] text-ink">
-                            {s.documentFilename}
+                            {canView ? (
+                              <button
+                                onClick={() =>
+                                  setViewerTarget({
+                                    documentId: s.documentId,
+                                    documentFilename: s.documentFilename,
+                                    pageNumber: s.pageNumber!,
+                                    highlightRects: s.highlightRects,
+                                  })
+                                }
+                                className="underline decoration-rule underline-offset-4 transition-colors hover:decoration-rubric hover:text-rubric"
+                              >
+                                {s.documentFilename}
+                              </button>
+                            ) : (
+                              s.documentFilename
+                            )}
                             {s.pageNumber != null && (
                               <span className="tnum text-rubric">&ensp;p. {s.pageNumber}</span>
                             )}
@@ -368,7 +399,8 @@ export default function ChatPage() {
                             {s.snippet}
                           </p>
                         </li>
-                      ))}
+                        );
+                      })}
                     </ul>
                   </details>
                 )}
@@ -377,6 +409,16 @@ export default function ChatPage() {
           )}
           <div ref={bottomRef} />
         </div>
+
+        {viewerTarget && (
+          <DocumentViewer
+            documentId={viewerTarget.documentId}
+            documentFilename={viewerTarget.documentFilename}
+            pageNumber={viewerTarget.pageNumber}
+            highlightRects={viewerTarget.highlightRects}
+            onClose={() => setViewerTarget(null)}
+          />
+        )}
 
         {error && (
           <p className="border-t border-rule py-3 font-reading text-[0.9375rem] text-rubric">

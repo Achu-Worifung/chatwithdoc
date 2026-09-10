@@ -7,6 +7,7 @@ import { chunkDocument } from '../ingestion/chunk-text';
 import { embedChunks } from '../ingestion/embed-chunks';
 import { persistChunks, type ChunkToPersist } from '../ingestion/persist-chunks';
 import { summarizeDocument } from '../ingestion/summarize-document';
+import { computeHighlightRects, type HighlightRect } from '../ingestion/highlight-rects';
 
 interface IngestionJobData {
   documentId: string;
@@ -30,16 +31,24 @@ export async function processDocumentIngestion(job: Job<IngestionJobData>): Prom
     // the whole document (pageNumber stays null). chunkDocument splits on
     // section headings and prefixes each chunk with its heading.
     const chunkOptions = { chunkSize: env.CHUNK_SIZE, chunkOverlap: env.CHUNK_OVERLAP };
-    const chunkTexts: Array<{ text: string; pageNumber: number | null }> = [];
+    const chunkTexts: Array<{ text: string; pageNumber: number | null; highlightRects: HighlightRect[] | null }> = [];
     if (extracted.pages) {
       extracted.pages.forEach((pageText, pageIndex) => {
+        const pageItems = extracted.pageItems?.[pageIndex];
         for (const chunk of chunkDocument(pageText, chunkOptions)) {
-          chunkTexts.push({ text: chunk.text, pageNumber: pageIndex + 1 });
+          chunkTexts.push({
+            text: chunk.text,
+            pageNumber: pageIndex + 1,
+            // Best-effort — a vision-captioned page (no text layer) or any
+            // match failure just means no highlight for this chunk, never
+            // an ingestion failure.
+            highlightRects: computeHighlightRects(chunk.body, pageItems),
+          });
         }
       });
     } else {
       for (const chunk of chunkDocument(extracted.fullText, chunkOptions)) {
-        chunkTexts.push({ text: chunk.text, pageNumber: null });
+        chunkTexts.push({ text: chunk.text, pageNumber: null, highlightRects: null });
       }
     }
 
@@ -55,6 +64,7 @@ export async function processDocumentIngestion(job: Job<IngestionJobData>): Prom
       chunkIndex: index,
       content: chunk.text,
       pageNumber: chunk.pageNumber,
+      highlightRects: chunk.highlightRects,
       embedding: embeddings[index]!,
     }));
     await persistChunks(document.id, document.userId, rows);

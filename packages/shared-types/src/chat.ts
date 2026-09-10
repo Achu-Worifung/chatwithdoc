@@ -17,6 +17,14 @@ export interface ConversationDto {
   links?: ConversationLinkDto[];
 }
 
+/** A bounding box on a PDF page, in PDF user-space points — see apps/worker's highlight-rects.ts. */
+export interface HighlightRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface SourceSnippetDto {
   chunkId: string;
   documentId: string;
@@ -26,6 +34,11 @@ export interface SourceSnippetDto {
   /** Set when the source document reached this chat through a linked conversation
    * rather than being directly attached — the title of that conversation. */
   viaConversationTitle?: string | null;
+  /** PDF-only, best-effort: where this snippet sits on its page, for the
+   * citation viewer's highlight overlay. Null when unavailable (non-PDF
+   * document, vision-captioned page, or match failure at ingestion) — the
+   * viewer falls back to a page-only jump. */
+  highlightRects: HighlightRect[] | null;
 }
 
 export interface MessageDto {

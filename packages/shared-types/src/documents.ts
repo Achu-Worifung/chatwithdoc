@@ -42,3 +42,9 @@ export interface CreateDocumentResponse {
   documentId: string;
   uploadUrl: string;
 }
+
+/** Short-lived signed GET for the citation viewer to open the original file. */
+export interface DocumentViewUrlResponse {
+  url: string;
+  expiresAt: string;
+}

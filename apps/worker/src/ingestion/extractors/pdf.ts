@@ -7,7 +7,7 @@ import path from 'node:path';
 import { getOpenAiClient } from '../../openai-client';
 import { countTokens } from '../chunk-text';
 import { env } from '../../env';
-import type { Extractor } from './types';
+import type { Extractor, TextItemBox } from './types';
 
 // Without this, rendering falls back to default glyphs for any standard
 // (non-embedded) font — degrading caption quality for text pdfjs-dist has
@@ -82,6 +82,11 @@ export const pdfExtractor: Extractor = {
 
     try {
       const pages: string[] = [];
+      // Parallel to `pages` — each page's text-layer items, in the same
+      // join order used to build that page's string (see TextItemBox on
+      // `pages[i] === pageItems[i].map(b => b.str).join(' ')`). Feeds the
+      // ingestion processor's chunk -> bounding-box matching.
+      const pageItems: TextItemBox[][] = [];
       const captionTargets: Array<{ pageIndex: number; pngBuffer: Buffer }> = [];
 
       // Pass 1: text extraction + rendering, sequential. Rendering is
@@ -91,8 +96,18 @@ export const pdfExtractor: Extractor = {
       for (let i = 1; i <= doc.numPages; i++) {
         const page = await doc.getPage(i);
         const content = await page.getTextContent();
-        const text = content.items.map((item) => ('str' in item ? item.str : '')).join(' ');
+        // transform[4]/[5] are the item's (x, y) in PDF user-space points,
+        // bottom-left-anchored. Non-TextItem entries (TextMarkedContent, e.g.
+        // marked-content boundaries) contribute an empty box so the array
+        // stays index-aligned with the join below.
+        const boxes: TextItemBox[] = content.items.map((item) =>
+          'str' in item
+            ? { str: item.str, x: item.transform[4], y: item.transform[5], width: item.width, height: item.height }
+            : { str: '', x: 0, y: 0, width: 0, height: 0 },
+        );
+        const text = boxes.map((b) => b.str).join(' ');
         pages.push(text);
+        pageItems.push(boxes);
 
         const shouldCaption = env.PDF_CAPTION_ALL_PAGES || countTokens(text) < CAPTION_TOKEN_THRESHOLD;
         if (shouldCaption) {
@@ -140,7 +155,7 @@ export const pdfExtractor: Extractor = {
         }
       });
 
-      return { pages, fullText: pages.join('\n\n') };
+      return { pages, pageItems, fullText: pages.join('\n\n') };
     } finally {
       // This worker process is long-lived and handles many documents over
       // its lifetime — releases pdfjs-dist's internal caches/decoded

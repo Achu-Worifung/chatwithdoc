@@ -135,6 +135,12 @@ model DocumentChunk {
   chunkIndex Int      @map("chunk_index")
   content    String
   pageNumber Int?     @map("page_number")
+  /// PDF-only, best-effort: bounding boxes (PDF user-space points) of the text
+  /// this chunk was matched to on its page, for the citation viewer's highlight
+  /// overlay. Array of {x,y,width,height}; null when unmatched (non-PDF docs,
+  /// vision-captioned pages with no text layer, or a failed text match) — the
+  /// viewer falls back to a page-only jump. See highlight-rects.ts (worker).
+  highlightRects Json? @map("highlight_rects")
   /// pgvector column — Prisma has no native vector type, so this is managed via
   /// raw SQL migrations (see the initial migration) and queried with $queryRaw.
   embedding  Unsupported("vector(1536)")?

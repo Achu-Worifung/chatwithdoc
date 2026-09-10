@@ -29,6 +29,12 @@ export const env = {
   // point (see load-test-ingestion.ts), not a tier-tuned value.
   WORKER_CONCURRENCY: Number(process.env.WORKER_CONCURRENCY ?? 5),
 
+  // Chunking knobs (tokens). Unset => chunk-text.ts defaults (700 / 105). Kept
+  // configurable so retrieval-eval.ts can sweep sizes without a code change —
+  // see apps/worker/scripts/retrieval-eval.results.md for the comparison.
+  CHUNK_SIZE: process.env.CHUNK_SIZE ? Number(process.env.CHUNK_SIZE) : undefined,
+  CHUNK_OVERLAP: process.env.CHUNK_OVERLAP ? Number(process.env.CHUNK_OVERLAP) : undefined,
+
   // Forces PDF vision captioning on every page regardless of extractors/
   // pdf.ts's text-layer token-count heuristic. Off by default since it
   // multiplies OpenAI cost/latency by roughly one extra vision call per

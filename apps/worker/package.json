@@ -11,7 +11,9 @@
     "start": "node --env-file-if-exists=../../.env dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "load-test": "tsx --env-file-if-exists=../../.env scripts/load-test-ingestion.ts"
+    "load-test": "tsx --env-file-if-exists=../../.env scripts/load-test-ingestion.ts",
+    "retrieval-eval": "tsx --env-file-if-exists=../../.env scripts/retrieval-eval.ts",
+    "reingest": "tsx --env-file-if-exists=../../.env scripts/reingest.ts"
   },
   "dependencies": {
     "@chatwithdoc/db": "workspace:*",

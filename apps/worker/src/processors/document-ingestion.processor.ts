@@ -1,10 +1,12 @@
 import type { Job } from 'bullmq';
 import { prisma } from '@chatwithdoc/db';
 import { getBlobClient } from '../blob-client';
+import { env } from '../env';
 import { extractText } from '../ingestion/extract-text';
-import { chunkText } from '../ingestion/chunk-text';
+import { chunkDocument } from '../ingestion/chunk-text';
 import { embedChunks } from '../ingestion/embed-chunks';
 import { persistChunks, type ChunkToPersist } from '../ingestion/persist-chunks';
+import { summarizeDocument } from '../ingestion/summarize-document';
 
 interface IngestionJobData {
   documentId: string;
@@ -25,17 +27,19 @@ export async function processDocumentIngestion(job: Job<IngestionJobData>): Prom
     const extracted = await extractText(buffer, document.mimeType);
 
     // PDFs chunk per-page (exact pageNumber per chunk); other formats chunk
-    // the whole document (pageNumber stays null).
+    // the whole document (pageNumber stays null). chunkDocument splits on
+    // section headings and prefixes each chunk with its heading.
+    const chunkOptions = { chunkSize: env.CHUNK_SIZE, chunkOverlap: env.CHUNK_OVERLAP };
     const chunkTexts: Array<{ text: string; pageNumber: number | null }> = [];
     if (extracted.pages) {
       extracted.pages.forEach((pageText, pageIndex) => {
-        for (const chunk of chunkText(pageText)) {
-          chunkTexts.push({ text: chunk, pageNumber: pageIndex + 1 });
+        for (const chunk of chunkDocument(pageText, chunkOptions)) {
+          chunkTexts.push({ text: chunk.text, pageNumber: pageIndex + 1 });
         }
       });
     } else {
-      for (const chunk of chunkText(extracted.fullText)) {
-        chunkTexts.push({ text: chunk, pageNumber: null });
+      for (const chunk of chunkDocument(extracted.fullText, chunkOptions)) {
+        chunkTexts.push({ text: chunk.text, pageNumber: null });
       }
     }
 
@@ -55,6 +59,10 @@ export async function processDocumentIngestion(job: Job<IngestionJobData>): Prom
     }));
     await persistChunks(document.id, document.userId, rows);
 
+    // Document-level orientation for the chat prompt (see chat.service.ts).
+    // Best-effort — summarizeDocument swallows its own errors.
+    const metadata = await summarizeDocument(extracted.fullText);
+
     await prisma.document.update({
       where: { id: documentId },
       data: {
@@ -63,6 +71,15 @@ export async function processDocumentIngestion(job: Job<IngestionJobData>): Prom
         errorMessage: null,
       },
     });
+    // Raw UPDATE for the metadata columns (doc_title/summary/keywords) so this
+    // keeps working against a not-yet-regenerated Prisma client.
+    await prisma.$executeRaw`
+      UPDATE documents
+      SET doc_title = ${metadata.docTitle},
+          summary = ${metadata.summary},
+          keywords = ${metadata.keywords}::text[]
+      WHERE id = ${documentId}
+    `;
     console.log(`[worker] document ${documentId} ready (${rows.length} chunks)`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

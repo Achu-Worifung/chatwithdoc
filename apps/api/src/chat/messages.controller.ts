@@ -61,12 +61,27 @@ export class MessagesController {
 
     let full = '';
     try {
-      const chunks = await this.chatService.retrieveRelevantChunks(
-        user.id,
+      // A follow-up like "how many does it use?" retrieves nothing on its own —
+      // rewrite it to a standalone query using history first (no-op for
+      // self-contained questions). The prompt still gets the user's real words.
+      const searchQuery = await this.chatService.condenseQuery(history, dto.content);
+
+      // One level of explicit conversation links: a linked conversation's
+      // documents join the retrieval scope and its rolling summary is prepended
+      // to the prompt. resolveLinkScope filters to conversations this user owns
+      // and never labels a directly-attached doc as "via" a link. listMessages
+      // reuses it so a reloaded transcript shows the same labels.
+      const { linked, viaTitleByDocId, searchIds } = await this.chatService.resolveLinkScope(
+        user,
+        conversationId,
         conversation.documentIds,
-        dto.content,
       );
-      const prompt = this.chatService.buildPrompt(chunks, history, dto.content);
+
+      const [chunks, documents] = await Promise.all([
+        this.chatService.retrieveRelevantChunks(user.id, searchIds, searchQuery, undefined, viaTitleByDocId),
+        this.chatService.getDocumentContext(user.id, conversation.documentIds),
+      ]);
+      const prompt = this.chatService.buildPrompt(chunks, history, dto.content, documents, linked);
       for await (const delta of this.chatService.streamCompletion(prompt, controller.signal)) {
         full += delta;
         writeEvent(res, { type: 'delta', content: delta });
@@ -77,6 +92,9 @@ export class MessagesController {
         chunks.map((c) => c.id),
       );
       writeEvent(res, { type: 'done', messageId: saved.id, sources: this.chatService.chunksToSources(chunks) });
+      // Fire-and-forget: keep this conversation's rolling summary fresh for any
+      // other conversation that links to it. Never blocks or fails the response.
+      void this.chatService.maybeRefreshConversationSummary(conversationId);
     } catch (err) {
       console.error(`[chat] stream failed for conversation ${conversationId}:`, err);
       let savedMessageId: string | undefined;

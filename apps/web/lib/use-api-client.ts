@@ -8,6 +8,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 export interface ApiClient {
   get<T>(path: string): Promise<T>;
   post<T>(path: string, body?: unknown): Promise<T>;
+  patch<T>(path: string, body?: unknown): Promise<T>;
   del(path: string): Promise<void>;
 }
 
@@ -73,6 +74,7 @@ export function useApiClient(): ApiClient {
     () => ({
       get: (path) => request(path),
       post: (path, body) => request(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+      patch: (path, body) => request(path, { method: 'PATCH', body: body ? JSON.stringify(body) : undefined }),
       del: (path) => request(path, { method: 'DELETE' }),
     }),
     [request],

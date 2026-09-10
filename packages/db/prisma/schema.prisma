@@ -111,6 +111,12 @@ model Document {
   status       DocumentStatus @default(pending_upload)
   errorMessage String?        @map("error_message")
   pageCount    Int?           @map("page_count")
+  /// Document-level orientation, generated at ingestion (summarize-document.ts).
+  /// Injected into every chat prompt so a question that retrieves no chunks
+  /// can still be answered at a high level. Not a substitute for cited chunks.
+  docTitle     String?        @map("doc_title")
+  summary      String?
+  keywords     String[]       @default([])
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @updatedAt @map("updated_at")
 
@@ -132,6 +138,10 @@ model DocumentChunk {
   /// pgvector column — Prisma has no native vector type, so this is managed via
   /// raw SQL migrations (see the initial migration) and queried with $queryRaw.
   embedding  Unsupported("vector(1536)")?
+  /// Generated tsvector (to_tsvector('english', content)) for the lexical half
+  /// of hybrid retrieval. Managed via raw SQL migration; read only through
+  /// $queryRaw (@@ websearch_to_tsquery). See chat.service.ts#retrieveRelevantChunks.
+  contentTsv Unsupported("tsvector")?     @map("content_tsv")
   tokenCount Int?     @map("token_count")
   createdAt  DateTime @default(now()) @map("created_at")
 
@@ -149,14 +159,34 @@ model Conversation {
   id        String   @id @default(uuid())
   userId    String   @map("user_id")
   title     String?
+  /// Rolling ≤150-word recap, refreshed every ~6 messages (chat.service.ts).
+  /// Prepended to the prompt of any conversation that links to this one, so a
+  /// linked chat carries prior context without re-embedding this conversation.
+  summary          String?   @map("summary")
+  summaryUpdatedAt DateTime? @map("summary_updated_at")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   user      User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   documents ConversationDocument[]
   messages  Message[]
+  /// Conversations this one explicitly references (one level deep — not traversed
+  /// transitively). Managed via raw SQL, same as the tsvector/vector columns.
+  links     ConversationLink[]     @relation("ConversationLinkSource")
+  linkedBy  ConversationLink[]     @relation("ConversationLinkTarget")
 
   @@map("conversations")
+}
+
+model ConversationLink {
+  conversationId       String @map("conversation_id")
+  linkedConversationId String @map("linked_conversation_id")
+
+  conversation       Conversation @relation("ConversationLinkSource", fields: [conversationId], references: [id], onDelete: Cascade)
+  linkedConversation Conversation @relation("ConversationLinkTarget", fields: [linkedConversationId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, linkedConversationId])
+  @@map("conversation_links")
 }
 
 model ConversationDocument {

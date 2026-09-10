@@ -1,5 +1,10 @@
 export type MessageRole = 'user' | 'assistant' | 'system';
 
+export interface ConversationLinkDto {
+  id: string;
+  title: string | null;
+}
+
 export interface ConversationDto {
   id: string;
   documentIds: string[];
@@ -7,6 +12,9 @@ export interface ConversationDto {
   title: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Populated by GET /conversations/:id and the PATCH endpoints; omitted from the list. */
+  summary?: string | null;
+  links?: ConversationLinkDto[];
 }
 
 export interface SourceSnippetDto {
@@ -15,6 +23,9 @@ export interface SourceSnippetDto {
   documentFilename: string;
   pageNumber: number | null;
   snippet: string;
+  /** Set when the source document reached this chat through a linked conversation
+   * rather than being directly attached — the title of that conversation. */
+  viaConversationTitle?: string | null;
 }
 
 export interface MessageDto {
@@ -33,6 +44,16 @@ export interface CreateConversationRequest {
 
 export interface CreateMessageRequest {
   content: string;
+}
+
+export interface UpdateConversationDocumentsRequest {
+  add?: string[];
+  remove?: string[];
+}
+
+export interface UpdateConversationLinksRequest {
+  add?: string[];
+  remove?: string[];
 }
 
 export type ChatStreamEvent =

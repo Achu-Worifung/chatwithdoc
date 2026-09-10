@@ -4,7 +4,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@clerk/nextjs';
-import type { ConversationDto, MessageDto, SourceSnippetDto } from '@chatwithdoc/shared-types';
+import type {
+  ConversationDto,
+  DocumentDto,
+  MessageDto,
+  SourceSnippetDto,
+  UpdateConversationDocumentsRequest,
+  UpdateConversationLinksRequest,
+} from '@chatwithdoc/shared-types';
 import { isLimitExceededError, useApiClient } from '@/lib/use-api-client';
 import { streamChatMessage } from '@/lib/chat-stream';
 import { AppHeader } from '../../_components/app-header';
@@ -22,6 +29,11 @@ export default function ChatPage() {
   const { getToken } = useAuth();
 
   const [conversation, setConversation] = useState<ConversationDto | null>(null);
+  const [allDocuments, setAllDocuments] = useState<DocumentDto[]>([]);
+  const [allConversations, setAllConversations] = useState<ConversationDto[]>([]);
+  const [docPickerOpen, setDocPickerOpen] = useState(false);
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+  const [docBusy, setDocBusy] = useState(false);
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -44,10 +56,22 @@ export default function ChatPage() {
       )
       .catch((err: Error) => setError(err.message));
     api
-      .get<ConversationDto[]>('/conversations')
-      .then((all) => setConversation(all.find((c) => c.id === conversationId) ?? null))
+      .get<ConversationDto>(`/conversations/${conversationId}`)
+      .then(setConversation)
       .catch(() => {
-        /* non-critical — only used for placeholder text */
+        /* non-critical — only used for placeholder text + chips */
+      });
+    api
+      .get<ConversationDto[]>('/conversations')
+      .then(setAllConversations)
+      .catch(() => {
+        /* non-critical — only feeds the "link a conversation" picker */
+      });
+    api
+      .get<DocumentDto[]>('/documents')
+      .then(setAllDocuments)
+      .catch(() => {
+        /* non-critical — only feeds the "add document" picker */
       });
   }, [conversationId]);
 
@@ -106,6 +130,80 @@ export default function ChatPage() {
     }
   }, [input, sending, conversationId, getToken]);
 
+  const pollDocUntilSettled = useCallback(
+    async (documentId: string) => {
+      for (let attempt = 0; attempt < 60; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const doc = await api.get<DocumentDto>(`/documents/${documentId}`).catch(() => null);
+        if (!doc) return;
+        setAllDocuments((prev) => {
+          const seen = prev.some((d) => d.id === doc.id);
+          return seen ? prev.map((d) => (d.id === doc.id ? doc : d)) : [...prev, doc];
+        });
+        if (doc.status === 'ready' || doc.status === 'failed') return;
+      }
+    },
+    [api],
+  );
+
+  const patchDocuments = useCallback(
+    async (body: UpdateConversationDocumentsRequest) => {
+      setDocBusy(true);
+      setError(null);
+      try {
+        const updated = await api.patch<ConversationDto>(
+          `/conversations/${conversationId}/documents`,
+          body,
+        );
+        setConversation(updated);
+        setDocPickerOpen(false);
+        // A doc attached mid-chat may still be ingesting — poll it to `ready`
+        // so its chip stops showing "processing" without a page reload.
+        for (const id of body.add ?? []) {
+          if (allDocuments.find((d) => d.id === id)?.status !== 'ready') void pollDocUntilSettled(id);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setDocBusy(false);
+      }
+    },
+    [api, conversationId, allDocuments, pollDocUntilSettled],
+  );
+
+  const patchLinks = useCallback(
+    async (body: UpdateConversationLinksRequest) => {
+      setDocBusy(true);
+      setError(null);
+      try {
+        const updated = await api.patch<ConversationDto>(
+          `/conversations/${conversationId}/links`,
+          body,
+        );
+        setConversation(updated);
+        setLinkPickerOpen(false);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setDocBusy(false);
+      }
+    },
+    [api, conversationId],
+  );
+
+  const attachedDocs = (conversation?.documentIds ?? []).map((id, i) => {
+    const doc = allDocuments.find((d) => d.id === id);
+    return { id, filename: doc?.filename ?? conversation?.documentTitles[i] ?? id, status: doc?.status };
+  });
+  const unattachedDocs = allDocuments.filter(
+    (d) => !(conversation?.documentIds ?? []).includes(d.id) && d.status !== 'failed',
+  );
+
+  const linkedConvs = conversation?.links ?? [];
+  const linkableConvs = allConversations.filter(
+    (c) => c.id !== conversationId && !linkedConvs.some((l) => l.id === c.id),
+  );
+
   const placeholder =
     conversation && conversation.documentIds.length > 1
       ? 'Ask a question about these documents…'
@@ -120,10 +218,106 @@ export default function ChatPage() {
           <h1 className="font-reading text-[1.25rem] leading-tight tracking-[-0.01em] text-ink">
             {conversation?.title ?? 'Chat'}
           </h1>
-          {conversation && conversation.documentTitles.length > 0 && (
-            <p className="mt-1 font-chrome text-xs uppercase tracking-label text-ink-faint">
-              {conversation.documentTitles.join(' · ')}
-            </p>
+          {conversation && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {attachedDocs.map((doc) => (
+                <span
+                  key={doc.id}
+                  className="inline-flex items-center gap-1.5 border border-rule px-2 py-0.5 font-chrome text-xs text-ink-soft"
+                >
+                  <span className="max-w-[16rem] truncate">{doc.filename}</span>
+                  {doc.status && doc.status !== 'ready' && (
+                    <span className="uppercase tracking-label text-ink-faint">{doc.status}</span>
+                  )}
+                  <button
+                    onClick={() => void patchDocuments({ remove: [doc.id] })}
+                    disabled={docBusy || attachedDocs.length <= 1}
+                    aria-label={`Remove ${doc.filename}`}
+                    title={attachedDocs.length <= 1 ? 'A conversation must keep at least one document' : 'Remove'}
+                    className="text-ink-faint transition-colors hover:text-rubric disabled:opacity-30 disabled:hover:text-ink-faint"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <button
+                onClick={() => setDocPickerOpen((o) => !o)}
+                disabled={docBusy || unattachedDocs.length === 0}
+                className="border border-rule px-2 py-0.5 font-chrome text-xs text-ink-faint transition-colors hover:border-ink hover:text-ink disabled:opacity-30"
+              >
+                ＋ Add document
+              </button>
+            </div>
+          )}
+          {docPickerOpen && unattachedDocs.length > 0 && (
+            <ul className="mt-2 flex flex-col border border-rule">
+              {unattachedDocs.map((doc) => (
+                <li key={doc.id} className="border-b border-rule last:border-b-0">
+                  <button
+                    onClick={() => void patchDocuments({ add: [doc.id] })}
+                    disabled={docBusy}
+                    className="flex w-full items-baseline justify-between gap-3 px-3 py-1.5 text-left font-chrome text-xs text-ink-soft transition-colors hover:bg-paper-sunk disabled:opacity-40"
+                  >
+                    <span className="truncate">{doc.filename}</span>
+                    {doc.status !== 'ready' && (
+                      <span className="shrink-0 uppercase tracking-label text-ink-faint">{doc.status}</span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {conversation && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="font-chrome text-xs uppercase tracking-label text-ink-faint">
+                Referenced:
+              </span>
+              {linkedConvs.length === 0 && (
+                <span className="font-chrome text-xs italic text-ink-faint">none</span>
+              )}
+              {linkedConvs.map((link) => (
+                <span
+                  key={link.id}
+                  className="inline-flex items-center gap-1.5 border border-rule px-2 py-0.5 font-chrome text-xs text-ink-soft"
+                >
+                  <Link href={`/chat/${link.id}`} className="max-w-[16rem] truncate hover:text-ink">
+                    {link.title ?? 'Untitled chat'}
+                  </Link>
+                  <button
+                    onClick={() => void patchLinks({ remove: [link.id] })}
+                    disabled={docBusy}
+                    aria-label={`Unlink ${link.title ?? 'conversation'}`}
+                    className="text-ink-faint transition-colors hover:text-rubric disabled:opacity-30"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <button
+                onClick={() => setLinkPickerOpen((o) => !o)}
+                disabled={docBusy || linkableConvs.length === 0 || linkedConvs.length >= 3}
+                title={linkedConvs.length >= 3 ? 'A conversation can reference at most 3 others' : undefined}
+                className="border border-rule px-2 py-0.5 font-chrome text-xs text-ink-faint transition-colors hover:border-ink hover:text-ink disabled:opacity-30"
+              >
+                ＋ Link a conversation
+              </button>
+            </div>
+          )}
+          {linkPickerOpen && linkableConvs.length > 0 && (
+            <ul className="mt-2 flex flex-col border border-rule">
+              {linkableConvs.map((c) => (
+                <li key={c.id} className="border-b border-rule last:border-b-0">
+                  <button
+                    onClick={() => void patchLinks({ add: [c.id] })}
+                    disabled={docBusy}
+                    className="flex w-full items-baseline gap-3 px-3 py-1.5 text-left font-chrome text-xs text-ink-soft transition-colors hover:bg-paper-sunk disabled:opacity-40"
+                  >
+                    <span className="truncate">{c.title ?? 'Untitled chat'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
 
@@ -165,6 +359,11 @@ export default function ChatPage() {
                               <span className="tnum text-rubric">&ensp;p. {s.pageNumber}</span>
                             )}
                           </p>
+                          {s.viaConversationTitle && (
+                            <p className="mt-0.5 font-chrome text-[0.75rem] uppercase tracking-label text-ink-faint">
+                              referenced via “{s.viaConversationTitle}”
+                            </p>
+                          )}
                           <p className="mt-1 font-reading text-[0.8125rem] leading-normal text-ink-soft">
                             {s.snippet}
                           </p>

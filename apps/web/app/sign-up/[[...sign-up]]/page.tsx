@@ -5,7 +5,7 @@ import { authAppearance } from '../../_components/clerk-appearance';
 
 export const metadata: Metadata = {
   title: 'Create your account',
-  description: 'Create a ChatWithDoc account and start asking your documents questions.',
+  description: 'Create a TryDocChat account and start asking your documents questions.',
   robots: { index: false, follow: false },
 };
 

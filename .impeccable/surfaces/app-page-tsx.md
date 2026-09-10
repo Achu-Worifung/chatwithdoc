@@ -6,7 +6,7 @@
 
 The public marketing landing page — the flagship surface for a full frontend
 overhaul. Visitor mode: **Persuade**. A first-time visitor decides whether
-ChatWithDoc is trustworthy enough to sign up. This surface establishes the
+TryDocChat is trustworthy enough to sign up. This surface establishes the
 replacement visual world; pricing, chat, documents, billing, and auth inherit
 it in later passes.
 
@@ -14,7 +14,7 @@ it in later passes.
 
 - **Audience:** researchers/academics, knowledge workers/consultants, and
   students who work with their own documents and need answers they can trace.
-- **Job on this page:** understand what ChatWithDoc does, believe that its
+- **Job on this page:** understand what TryDocChat does, believe that its
   answers are verifiable (not confident guesses), and start.
 - **Primary action:** "Get started free" → `/sign-up`. Secondary: "See
   pricing".
@@ -26,7 +26,7 @@ it in later passes.
 
 ## Constraints
 
-- Name "ChatWithDoc" is fixed. Existing plain-spoken voice is kept.
+- Name "TryDocChat" is fixed. Existing plain-spoken voice is kept.
 - Motion via Framer Motion. Aceternity-class components as a toolkit, not the
   literal dark-neon template look.
 - Stack: Next 15 / React 19 / Tailwind v3. `prefers-reduced-motion` honored;

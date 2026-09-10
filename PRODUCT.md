@@ -25,12 +25,12 @@ know the answer is actually in the document and not invented.
 ## Product Purpose
 
 Upload a document (or several related ones) and ask questions about them in plain
-English. ChatWithDoc retrieves the relevant passages and streams back an answer
+English. TryDocChat retrieves the relevant passages and streams back an answer
 grounded in the document's own text, with inline citations linking to the exact
 source page.
 
 It exists because general chat tools answer confidently whether or not the answer is
-in your document; ChatWithDoc's answer is only as good as what it can cite. Success
+in your document; TryDocChat's answer is only as good as what it can cite. Success
 is a user getting a verifiable answer faster than reading or searching the document
 themselves, and trusting it enough to act on it.
 
@@ -75,16 +75,17 @@ to take its word for it" is the reason to choose this over a general assistant.
   committed.
 - AI is **OpenAI end-to-end** (chat + embeddings) for now; the retrieval/generation
   split is deliberately isolated so the generation model could change later.
-- **Undecided / not yet committed:** the production domain, whether the Team tier
-  ships, final pricing, and the overall tier structure. Only the product name is
-  fixed (see Brand Commitments). Treat everything else here as current state, not a
-  lock.
+- **Undecided / not yet committed:** whether the Team tier ships, final pricing, and
+  the overall tier structure. The production domain is `trydocchat.com`; the product
+  name is fixed (see Brand Commitments). Treat everything else here as current
+  state, not a lock.
 
 ## Brand Commitments
 
-- **Name: `ChatWithDoc` is final.** Do not propose renames. Casing is `ChatWithDoc`
-  in UI and metadata; the repo and package scope use lowercase `chatwithdoc` /
-  `@chatwithdoc/*`.
+- **Name: `TryDocChat` is final** (production domain `trydocchat.com`). Do not
+  propose renames. Casing is `TryDocChat` in UI and metadata; the repo and package
+  scope keep the pre-existing lowercase `chatwithdoc` / `@chatwithdoc/*` identifiers
+  — those are internal-only and out of scope for this rename.
 - **Existing voice** (from current landing and pricing copy): plain-spoken, direct,
   lightly reassuring about trust — e.g. "so you never have to take its word for it."
   Keep this voice unless the user changes it.

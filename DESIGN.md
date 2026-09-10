@@ -1,5 +1,5 @@
 ---
-name: ChatWithDoc
+name: TryDocChat
 description: Chat with your documents and verify every answer against the exact page it came from.
 colors:
   paper: "#e7e7e2"
@@ -117,7 +117,7 @@ components:
     typography: "{typography.label}"
 ---
 
-# Design System: ChatWithDoc
+# Design System: TryDocChat
 
 Scope note: this system was carbonized from the marketing landing page, the first
 surface of a replacement visual world. Tokens, the two-face type system, the

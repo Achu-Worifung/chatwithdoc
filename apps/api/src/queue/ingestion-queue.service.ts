@@ -17,6 +17,18 @@ export class IngestionQueueService implements OnModuleDestroy {
     this.queue = new Queue(DOCUMENT_INGESTION_QUEUE, { connection: this.connection });
   }
 
+  /**
+   * A `failed` (or `completed`) job keeps its hash under the deterministic
+   * jobId, so a plain re-`add` for the same document is a silent no-op.
+   * Retry-after-failure must drop the old job first. Safe on the retry
+   * path specifically: the processor only writes `failed` on the final
+   * attempt, so by the time this runs BullMQ's retries are spent and
+   * there's no backoff-pending job to race.
+   */
+  async removeIngestionJob(documentId: string): Promise<void> {
+    await this.queue.remove(documentId).catch(() => {});
+  }
+
   async enqueueIngestion(documentId: string): Promise<void> {
     await this.queue.add(
       'ingest',

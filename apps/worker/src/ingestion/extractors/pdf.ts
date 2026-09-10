@@ -17,10 +17,14 @@ import type { Extractor } from './types';
 // reader (fs.createReadStream) receives this as a raw string, and a
 // file:// URL *string* (as opposed to a URL object) is treated as a
 // literal, nonexistent path rather than parsed.
+// Must end with "/" (forward slash, not path.sep) — pdfjs-dist v6's
+// getFactoryUrlProp rejects a url that doesn't `.endsWith("/")`, so a
+// Windows "\" terminator throws before parsing. Node's fs accepts the
+// forward slash on Windows regardless.
 const STANDARD_FONT_DATA_URL = `${path.join(
   path.dirname(require.resolve('pdfjs-dist/package.json')),
   'standard_fonts',
-)}${path.sep}`;
+)}/`;
 
 const CAPTION_TOKEN_THRESHOLD = 20;
 const RENDER_SCALE = 1.75;

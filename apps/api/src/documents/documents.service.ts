@@ -86,6 +86,7 @@ export class DocumentsService {
       where: { id: document.id },
       data: { status: 'uploaded', errorMessage: null },
     });
+    await this.ingestionQueue.removeIngestionJob(document.id);
     await this.ingestionQueue.enqueueIngestion(document.id);
     return toDto(updated);
   }

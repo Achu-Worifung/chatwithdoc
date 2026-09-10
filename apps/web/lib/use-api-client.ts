@@ -1,7 +1,7 @@
 'use client';
 
 import { useAuth } from '@clerk/nextjs';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
@@ -69,9 +69,12 @@ export function useApiClient(): ApiClient {
     [getToken],
   );
 
-  return {
-    get: (path) => request(path),
-    post: (path, body) => request(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
-    del: (path) => request(path, { method: 'DELETE' }),
-  };
+  return useMemo(
+    () => ({
+      get: (path) => request(path),
+      post: (path, body) => request(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+      del: (path) => request(path, { method: 'DELETE' }),
+    }),
+    [request],
+  );
 }

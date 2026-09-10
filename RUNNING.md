@@ -53,12 +53,16 @@ The defaults in both files already match the `docker-compose.yml` in step 4
 (`chatwithdoc`/`chatwithdoc`/`chatwithdoc` on `localhost:5432`), so for a
 default Docker setup you don't need to edit anything yet.
 
-## 4. Postgres + Redis
+## 4. Postgres + Redis + object storage
 
 ```powershell
 docker compose up -d
-docker ps   # confirm both chatwithdoc-postgres-1 and chatwithdoc-redis-1 are Up
+docker ps   # chatwithdoc-postgres-1, -redis-1 and -minio-1 should all be Up
 ```
+
+MinIO is the local stand-in for DigitalOcean Spaces; uploads need it, and
+`.env.example`'s `S3_*` defaults already point at it. Its console is on
+<http://localhost:9001> if you want to look at what got uploaded.
 
 **If you already have a native PostgreSQL install on Windows** (the
 official installer runs it as an auto-start Windows service, commonly

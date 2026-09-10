@@ -1,0 +1,97 @@
+# DigitalOcean App Platform spec for chatwithdoc.
+#
+# One app, three components: the Next.js frontend, the NestJS api, and the
+# BullMQ ingestion worker. Web and api share a single domain and are split by
+# path (`/` and `/api`) rather than by subdomain, because App Platform routes
+# by path within an app — see DEPLOY.md for why that is worth having, and for
+# the two-app alternative if you want a real `api.` subdomain.
+#
+# SECRETS ARE DELIBERATELY NOT IN THIS FILE. It is checked into git, so it
+# carries only non-sensitive configuration; DEPLOY.md lists the secrets to set
+# in the App Platform console (or with `doctl apps update --spec` against a
+# spec whose values doctl has encrypted). Note that applying a spec REPLACES
+# the app's configuration — if you keep secrets in the console and later run
+# `doctl apps update --spec .do/app.yaml`, re-check that they survived.
+#
+# Values worth confirming before first use: `region` (put it in the same
+# region as the managed database and the Space), and every
+# `instance_size_slug` — DigitalOcean renames these periodically, so check
+# `doctl apps tier instance-size list` rather than trusting the values here.
+
+name: chatwithdoc
+region: nyc
+
+services:
+  # The Next.js frontend. No Dockerfile: App Platform's Node buildpack builds
+  # Next.js directly, which is one less thing to maintain than a Dockerfile
+  # that has to reproduce the monorepo prune the api/worker images do.
+  - name: web
+    source_dir: /
+    github:
+      repo: Achu-Worifung/chatwithdoc
+      branch: main
+      deploy_on_push: true
+    build_command: pnpm install --frozen-lockfile && pnpm turbo run build --filter=@chatwithdoc/web...
+    run_command: pnpm --filter @chatwithdoc/web start
+    http_port: 3000
+    instance_count: 1
+    instance_size_slug: basic-xxs
+    routes:
+      - path: /
+    envs:
+      - key: NODE_ENV
+        value: production
+      # Same origin as the site itself, with the api's route prefix. The
+      # client concatenates this with paths that already start with "/".
+      - key: NEXT_PUBLIC_API_URL
+        value: ${APP_URL}/api
+      - key: NEXT_PUBLIC_SITE_URL
+        value: ${APP_URL}
+
+  - name: api
+    dockerfile_path: apps/api/Dockerfile
+    source_dir: /
+    github:
+      repo: Achu-Worifung/chatwithdoc
+      branch: main
+      deploy_on_push: true
+    http_port: 4000
+    instance_count: 1
+    instance_size_slug: basic-xxs
+    health_check:
+      # Checked against the container directly, so this is the api's own path,
+      # not the externally routed /api/health.
+      http_path: /health
+    routes:
+      - path: /api
+        # Default, stated explicitly because the whole routing scheme depends
+        # on it: the /api prefix is stripped before the request reaches the
+        # container, so Nest's own /documents, /health and /webhooks/stripe
+        # routes match unchanged.
+        preserve_path_prefix: false
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      # Drives CORS, Clerk's authorized-party check, and Stripe's return URLs.
+      # It has a localhost default in code, so leaving it unset fails silently
+      # — see DEPLOY.md.
+      - key: FRONTEND_ORIGIN
+        value: ${APP_URL}
+
+workers:
+  - name: worker
+    dockerfile_path: apps/worker/Dockerfile
+    source_dir: /
+    github:
+      repo: Achu-Worifung/chatwithdoc
+      branch: main
+      deploy_on_push: true
+    instance_count: 1
+    instance_size_slug: basic-xxs
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: WORKER_CONCURRENCY
+        value: "5"

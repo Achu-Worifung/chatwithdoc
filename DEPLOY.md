@@ -49,7 +49,7 @@ origin, so CORS stops being a live failure mode. `FRONTEND_ORIGIN` still
 matters — it drives Clerk's authorized-party check and Stripe's return URLs
 — but a wrong value no longer breaks every request.
 
-If you'd rather have a real `api.chatwithdoc.com`, deploy **two apps**
+If you'd rather have a real `api.trydocchat.com`, deploy **two apps**
 instead (one for `web`, one for `api` + `worker`), give each its own domain,
 and set `NEXT_PUBLIC_API_URL` to the api's origin with no path prefix.
 Everything below applies unchanged except the routing.

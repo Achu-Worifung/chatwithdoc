@@ -2,7 +2,7 @@
  * Landing-page content for the Variorum world.
  *
  * The hero "collation" and its three witness documents are ILLUSTRATIVE and
- * SYNTHETIC — a plausible research question worked through ChatWithDoc, not a
+ * SYNTHETIC — a plausible research question worked through TryDocChat, not a
  * real answer about a real basin. Everything else on the page (formats, plan
  * facts, the mechanism description) is true product information.
  */
@@ -59,7 +59,7 @@ export const APPARATUS: ApparatusEntry[] = [
     id: 'gap',
     lemma: 'disagree by about eight points',
     readings: [],
-    unsupported: { note: 'ChatWithDoc’s own arithmetic from A and C' },
+    unsupported: { note: 'TryDocChat’s own arithmetic from A and C' },
   },
 ];
 

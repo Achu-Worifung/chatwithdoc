@@ -19,7 +19,7 @@ export function AppHeader({ current }: { current?: (typeof NAV)[number]['key'] }
           href="/"
           className="font-reading text-[0.9375rem] uppercase tracking-[0.18em] text-ink transition-colors hover:text-rubric"
         >
-          ChatWithDoc
+          TryDocChat
         </Link>
         <nav className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-[0.8125rem] sm:gap-x-5 sm:text-sm">
           {NAV.map((item) => (

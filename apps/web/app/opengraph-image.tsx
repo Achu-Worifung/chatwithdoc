@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 
-export const alt = 'ChatWithDoc — chat with your documents and verify every answer against its source';
+export const alt = 'TryDocChat — chat with your documents and verify every answer against its source';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -42,7 +42,7 @@ export default async function OpengraphImage() {
         }}
       >
         <div style={{ display: 'flex', width: 96, height: 3, background: '#1a1a17', marginBottom: 44 }} />
-        <div style={{ display: 'flex', fontSize: 92, letterSpacing: '-0.02em' }}>ChatWithDoc</div>
+        <div style={{ display: 'flex', fontSize: 92, letterSpacing: '-0.02em' }}>TryDocChat</div>
         <div
           style={{
             display: 'flex',

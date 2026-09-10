@@ -7,16 +7,16 @@ import { LegalHeader, LegalSection } from '../_components/legal';
 export const metadata: Metadata = {
   title: 'Privacy Policy',
   description:
-    'What ChatWithDoc collects, how your documents are processed, who we share data with, ' +
+    'What TryDocChat collects, how your documents are processed, who we share data with, ' +
     'and the choices you have over your account.',
   alternates: {
     canonical: '/privacy',
   },
   openGraph: {
     url: '/privacy',
-    title: 'ChatWithDoc Privacy Policy',
+    title: 'TryDocChat Privacy Policy',
     description:
-      'What ChatWithDoc collects, how your documents are processed, who we share data with, ' +
+      'What TryDocChat collects, how your documents are processed, who we share data with, ' +
       'and the choices you have over your account.',
   },
 };
@@ -131,7 +131,7 @@ export default function PrivacyPage() {
             </ul>
             <p>
               We disclose information beyond these processors only if required by law, or
-              to protect the rights and safety of ChatWithDoc and its users.
+              to protect the rights and safety of TryDocChat and its users.
             </p>
           </LegalSection>
 
@@ -163,7 +163,7 @@ export default function PrivacyPage() {
 
           <LegalSection number="09" title="Children">
             <p>
-              ChatWithDoc is not directed at children under 13, and we do not knowingly
+              TryDocChat is not directed at children under 13, and we do not knowingly
               collect information from them. If you believe a child has created an account,
               contact us and we will remove it.
             </p>
@@ -172,7 +172,7 @@ export default function PrivacyPage() {
           <LegalSection number="10" title="Changes to this policy">
             <p>
               If we make a material change, we will update the effective date above and,
-              where appropriate, notify you directly. Continued use of ChatWithDoc after a
+              where appropriate, notify you directly. Continued use of TryDocChat after a
               change constitutes acceptance of the revised policy.
             </p>
           </LegalSection>
@@ -182,10 +182,10 @@ export default function PrivacyPage() {
               Questions about this policy, or requests to access or delete your data,
               can be sent to{' '}
               <a
-                href="mailto:privacy@chatwithdoc.com"
+                href="mailto:privacy@trydocchat.com"
                 className="text-ink underline decoration-rule underline-offset-4 hover:text-rubric hover:decoration-rubric"
               >
-                privacy@chatwithdoc.com
+                privacy@trydocchat.com
               </a>
               .
             </p>

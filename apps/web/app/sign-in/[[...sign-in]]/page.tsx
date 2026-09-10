@@ -5,7 +5,7 @@ import { authAppearance } from '../../_components/clerk-appearance';
 
 export const metadata: Metadata = {
   title: 'Sign in',
-  description: 'Sign in to ChatWithDoc.',
+  description: 'Sign in to TryDocChat.',
   robots: { index: false, follow: false },
 };
 

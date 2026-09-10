@@ -4,7 +4,7 @@ import * as Sentry from '@sentry/nestjs';
 
 // Guarded so the app boots identically with or without a real Sentry
 // project configured — matches every other third-party client in this repo
-// (ClerkAuthGuard, OpenaiService, AzureBlobService all lazy-error at point
+// (ClerkAuthGuard, OpenaiService, ObjectStorageService all lazy-error at point
 // of use instead of requiring their credentials to exist).
 if (process.env.SENTRY_DSN) {
   Sentry.init({

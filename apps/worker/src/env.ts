@@ -16,8 +16,12 @@ export const env = {
   DATABASE_URL: required('DATABASE_URL'),
 
   OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-  AZURE_STORAGE_CONNECTION_STRING: process.env.AZURE_STORAGE_CONNECTION_STRING,
-  AZURE_STORAGE_CONTAINER: process.env.AZURE_STORAGE_CONTAINER,
+  S3_ENDPOINT: process.env.S3_ENDPOINT,
+  S3_REGION: process.env.S3_REGION,
+  S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID,
+  S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
+  S3_BUCKET: process.env.S3_BUCKET,
+  S3_FORCE_PATH_STYLE: process.env.S3_FORCE_PATH_STYLE === '1',
 
   // How many ingestion jobs this worker process runs at once. embed-chunks.ts
   // already batches up to 100 chunks per OpenAI call, so the real fan-out

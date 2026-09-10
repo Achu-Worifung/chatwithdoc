@@ -1,69 +1,113 @@
 # Deploying chatwithdoc
 
-This repo ships real deploy artifacts (Dockerfiles, Fly.io configs, a
-GitHub Actions workflow) but none of them have been exercised against a
-live Fly.io account or a real Docker daemon — the sandbox this was built in
-has neither. Everything below is written for someone doing the actual
-first deploy, and the artifacts themselves were verified as far as
-possible without those two things: see the "Deploy artifacts:
-Dockerfiles..." commit for exactly what was and wasn't checked (a dry run
-of `turbo prune` → `pnpm install` → `pnpm turbo run build` → running the
-built `dist/main.js`/`dist/index.js` directly against real local
-Postgres/Redis, but no actual `docker build`).
+Target is **DigitalOcean**: App Platform for all three components, managed
+Postgres and Redis/Valkey, Spaces for object storage.
+
+None of this has been exercised against a live DigitalOcean account — the
+sandbox this was built in has neither an account nor a Docker daemon. The
+Dockerfiles were verified as far as possible without one (a dry run of
+`turbo prune` → `pnpm install` → `pnpm turbo run build` → running the built
+`dist/main.js`/`dist/index.js` against real local Postgres/Redis, but no
+actual `docker build`). Treat the App Platform specifics — instance size
+slugs, tier prices, which extensions a managed database offers — as things
+to confirm in the console rather than as verified fact.
 
 ## Architecture
 
-- **apps/web** deploys straight from source to **Vercel** (no Dockerfile —
-  Vercel builds Next.js natively). Point it at this repo, set the root
-  directory build settings per Vercel's monorepo docs (or use
-  `vercel.json` if you prefer explicit config), and set env vars per the
-  table below.
-- **apps/api** and **apps/worker** each deploy as a separate Fly.io app,
-  built from their own multi-stage `Dockerfile` via `fly.api.toml` /
-  `fly.worker.toml`. They're separate apps (not two processes in one) so
-  they scale independently — a burst of chat traffic shouldn't need to
-  scale up ingestion capacity, and vice versa.
-- **Postgres** → [Neon](https://neon.tech) (needs the `pgvector` extension
-  enabled — Neon supports it natively, just run
-  `CREATE EXTENSION IF NOT EXISTS vector;` once, which the first migration
-  already does).
-- **Redis** → [Upstash](https://upstash.com).
-- **Object storage** → any S3-compatible bucket (production uses
-  DigitalOcean Spaces). The browser uploads straight to it via a presigned
-  PUT, so the bucket needs a CORS rule allowing `PUT` from your site's
-  origin.
+One App Platform app, three components:
+
+| Component | Type | Built from | Route |
+|---|---|---|---|
+| `web` | service | Node buildpack (`apps/web`) | `/` |
+| `api` | service | `apps/api/Dockerfile` | `/api` |
+| `worker` | worker | `apps/worker/Dockerfile` | none — no HTTP port |
+
+Backing services: **managed Postgres** (needs `pgvector`), **managed
+Redis/Valkey** (BullMQ queue + rate limiter), and a **Space** for uploaded
+documents.
+
+`.do/app.yaml` is a checked-in reference spec for the above. It carries no
+secrets — see [Secrets](#secrets).
+
+The `web` component is the one most likely to need attention on the first
+deploy: it builds with App Platform's Node buildpack rather than a
+Dockerfile, and buildpacks and pnpm workspaces don't always agree about
+which package manager version to use or where the workspace root is. If it
+fails there, the fallback is to give `apps/web` its own Dockerfile modelled
+on `apps/api/Dockerfile` — the same `turbo prune --docker` pattern, with
+`next build`/`next start` in place of the Nest build.
+
+### Why web and api share one domain
+
+App Platform routes by **path** within an app, not by subdomain, so `web`
+and `api` sit on one domain split as `/` and `/api`. The `/api` prefix is
+stripped before the request reaches the container, so Nest's own routes
+(`/documents`, `/health`, `/webhooks/stripe`) match unchanged.
+
+The useful side effect is that the browser and the api are now the same
+origin, so CORS stops being a live failure mode. `FRONTEND_ORIGIN` still
+matters — it drives Clerk's authorized-party check and Stripe's return URLs
+— but a wrong value no longer breaks every request.
+
+If you'd rather have a real `api.chatwithdoc.com`, deploy **two apps**
+instead (one for `web`, one for `api` + `worker`), give each its own domain,
+and set `NEXT_PUBLIC_API_URL` to the api's origin with no path prefix.
+Everything below applies unchanged except the routing.
 
 ## One-time setup
 
-1. **Fly.io**: create an account, install `flyctl`, `flyctl auth login`.
-   From the repo root:
-   ```bash
-   flyctl launch --config fly.api.toml --no-deploy
-   flyctl launch --config fly.worker.toml --no-deploy
+1. **DigitalOcean**: create an account and a project to hold these
+   resources. Install `doctl` if you want to drive things from the CLI.
+2. **Managed Postgres**: create a cluster, then — before anything else —
+   confirm the extension exists:
+   ```sql
+   CREATE EXTENSION IF NOT EXISTS vector;
    ```
-   `--no-deploy` lets you review/adjust the generated app names (they must
-   be globally unique — `chatwithdoc-api`/`chatwithdoc-worker` in the
-   checked-in configs are placeholders) before the first real deploy.
-2. **Neon**: create a project, enable the `vector` extension, copy the
-   pooled connection string into `DATABASE_URL`.
-3. **Upstash**: create a Redis database, copy its connection string into
-   `REDIS_URL`.
-4. **Object storage**: create the bucket and an access key pair, then set
-   `S3_ENDPOINT` (the regional endpoint, without the bucket in it),
-   `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and
-   `S3_BUCKET`. Add a CORS rule on the bucket allowing `PUT` from your
-   production origin, or browser uploads fail with a CORS error that never
-   reaches your server logs.
-5. **Clerk / OpenAI / Stripe**: create production API keys/webhook
-   endpoints for each (see `.env.example` for exactly which vars each one
-   needs). For Stripe specifically, create a **new** webhook endpoint
-   pointed at your deployed api's `/webhooks/stripe` URL — its signing
-   secret is different from any endpoint you used locally.
-6. **Sentry**: create two projects (one Node.js, one Next.js), copy each
-   DSN. The Node DSN goes to *both* the api and the worker — they tag their
-   events `service=api` / `service=worker`, so one project serves both.
-   Without a DSN on the worker, a failed ingestion is reported nowhere: the
-   document just sits at `failed` with its `errorMessage` column set.
+   Retrieval is the entire product, so if pgvector isn't available on the
+   Postgres version you picked, that's a blocker worth hitting in the first
+   five minutes rather than mid-deploy. (The first migration runs this
+   itself; you're only checking it *can* run.) Copy the connection string
+   into `DATABASE_URL`.
+3. **Managed Redis / Valkey**: create it and copy the connection string into
+   `REDIS_URL`. Check that `maxmemory-policy` is — or can be set to —
+   `noeviction`. BullMQ requires it; under an eviction policy the cluster
+   silently drops queue keys under memory pressure, which surfaces as
+   documents stuck in `processing` rather than as an error.
+4. **Spaces**: create a bucket and an access key pair, then set
+   `S3_ENDPOINT` (the regional endpoint, without the bucket in it, e.g.
+   `https://nyc3.digitaloceanspaces.com`), `S3_REGION`, `S3_ACCESS_KEY_ID`,
+   `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`. **Add a CORS rule** allowing `PUT`
+   from your production origin — the browser uploads straight to the bucket,
+   so without it uploads fail with a CORS error that never reaches your
+   server logs. Leave `S3_FORCE_PATH_STYLE` unset in production; Spaces uses
+   virtual-host addressing (it's only needed for local MinIO).
+5. **Clerk**: create the **production** instance — it's separate from the
+   development one and has different keys, and it requires DNS records on
+   your domain, so it can't be done before the domain exists.
+6. **OpenAI**: create the key, and set a **hard monthly spend limit** on the
+   account before it reaches production. This is the one line item that can
+   run away from you: a single abusive account uploading large PDFs bills
+   you at OpenAI rates while paying you nothing.
+7. **Stripe**: create production keys, a **live-mode** Product and Price, and
+   a **new** webhook endpoint pointed at
+   `https://<your-domain>/api/webhooks/stripe`. Live-mode price IDs and
+   signing secrets are different objects from their test-mode equivalents —
+   re-copy both from the live dashboard. Subscribe the endpoint to exactly
+   the five events the controller handles:
+   ```
+   checkout.session.completed
+   customer.subscription.updated
+   customer.subscription.deleted
+   invoice.paid
+   invoice.payment_failed
+   ```
+   Then enable and configure the **customer portal** in live mode —
+   `/billing/portal-session` depends on it and it's configured per mode.
+8. **Sentry**: create two projects (one Node.js, one Next.js), copy each DSN.
+   The Node DSN goes to *both* the api and the worker — they tag their events
+   `service=api` / `service=worker`, so one project serves both. Without a
+   DSN on the worker, a failed ingestion is reported nowhere: the document
+   just sits at `failed` with its `errorMessage` column set.
 
    `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT` are only needed if you
    want `apps/web`'s build to upload sourcemaps — generate an auth token
@@ -75,119 +119,108 @@ Postgres/Redis, but no actual `docker build`).
 It is the one production variable that fails *silently*: unlike
 `DATABASE_URL`/`REDIS_URL`, it has a default (`http://localhost:3000`), so
 the api boots fine and `/health` returns `{"status":"ok"}` with it wrong.
-Three things then break at once, none of them at boot:
+It drives Clerk's authorized-party check (`clerk-auth.guard.ts`) and
+Stripe's checkout and portal return URLs (`billing.service.ts`) — the latter
+sending customers to `localhost` *after* they have paid — plus CORS
+(`main.ts`), which the shared-domain routing above makes moot but which
+matters immediately if you split into two apps.
 
-- **CORS** (`main.ts`) — the deployed web app's requests are rejected by
-  the browser.
-- **Clerk's authorized-party check** (`clerk-auth.guard.ts`) — auth fails.
-- **Stripe's return URLs** (`billing.service.ts`) — checkout and the
-  billing portal send customers to `localhost` *after* they have paid.
+Give it the scheme and no trailing slash: `https://example.com`.
 
-Give it the scheme and no trailing slash — `https://example.com`, not
-`https://example.com/`. A browser's `Origin` header never carries a
-trailing slash, so CORS compares the two as different origins and fails.
+Set the rest as **encrypted** environment variables on the right components
+in the App Platform console. Scope them per component rather than app-wide —
+the worker has no business holding your Stripe keys:
 
-Fly secrets (never in `fly.*.toml`, which is checked into git):
+| Secret | web | api | worker |
+|---|:--:|:--:|:--:|
+| `DATABASE_URL` | | ● | ● |
+| `REDIS_URL` | | ● | ● |
+| `FRONTEND_ORIGIN` | | ● | |
+| `CLERK_SECRET_KEY` | ● | ● | |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | ● | | |
+| `OPENAI_API_KEY` | | ● | ● |
+| `STRIPE_SECRET_KEY` | | ● | |
+| `STRIPE_WEBHOOK_SECRET` | | ● | |
+| `STRIPE_PRICE_ID_PRO` | | ● | |
+| `S3_ENDPOINT` / `S3_REGION` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_BUCKET` | | ● | ● |
+| `SENTRY_DSN` | ● | ● | ● |
+| `NEXT_PUBLIC_SENTRY_DSN` | ● | | |
 
-```bash
-flyctl secrets set --config fly.api.toml \
-  DATABASE_URL=... REDIS_URL=... \
-  FRONTEND_ORIGIN=https://your-real-domain.com \
-  CLERK_SECRET_KEY=... OPENAI_API_KEY=... \
-  STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_ID_PRO=... \
-  S3_ENDPOINT=... S3_REGION=... \
-  S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... S3_BUCKET=... \
-  SENTRY_DSN=...
-
-flyctl secrets set --config fly.worker.toml \
-  DATABASE_URL=... REDIS_URL=... \
-  OPENAI_API_KEY=... \
-  S3_ENDPOINT=... S3_REGION=... \
-  S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... S3_BUCKET=... \
-  SENTRY_DSN=...
-```
-
-Vercel env vars (Project Settings → Environment Variables):
-`NEXT_PUBLIC_API_URL` (your deployed api's URL),
-`NEXT_PUBLIC_SITE_URL` (the real production domain — used for canonical
-links, OG/Twitter image URLs, and robots.txt/sitemap.xml; wrong or unset
-in production and search engines see localhost URLs),
-`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`,
-`NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN`, and — only if uploading
-sourcemaps — `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN`.
-
-GitHub Actions secret (Settings → Secrets and variables → Actions), needed
-only if you want to deploy the api/worker via `.github/workflows/deploy.yml`
-instead of `flyctl deploy` from your own machine:
-`FLY_API_TOKEN` — generate with `flyctl tokens create deploy`.
+`NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_SITE_URL` are non-secret and already
+in `.do/app.yaml`, derived from the app's own URL. `NEXT_PUBLIC_SITE_URL`
+must end up as the real production domain — it drives canonical links, OG
+images and `sitemap.xml`, so if it's wrong search engines index the wrong
+host. Sourcemap upload additionally needs `SENTRY_ORG`, `SENTRY_PROJECT` and
+`SENTRY_AUTH_TOKEN` on `web` at build time.
 
 ## First deploy
 
-```bash
-flyctl deploy --config fly.api.toml
-flyctl deploy --config fly.worker.toml
-pnpm db:migrate    # run once, from anywhere with network access to Neon —
-                    # points at DATABASE_URL, which for a first deploy
-                    # should be your Neon connection string
-pnpm db:seed       # seeds the Free/Pro Plan rows
-```
-
-Then deploy `apps/web` to Vercel (via its GitHub integration, or
-`vercel --prod` from the repo root with the project's root directory set
-to `apps/web`).
-
-Confirm `https://<your-api>.fly.dev/health` returns `{"status":"ok"}`
-before moving on.
-
-Every deploy after the first can go through
-`.github/workflows/deploy.yml` (manual `workflow_dispatch` from the
-Actions tab) once `FLY_API_TOKEN` is set, or by re-running the two
-`flyctl deploy` commands above.
+1. Create the app — from the console pointed at this repo, or
+   `doctl apps create --spec .do/app.yaml`. Confirm the instance size slugs
+   in that spec still exist (`doctl apps tier instance-size list`).
+2. Set the secrets above, then let it build. App Platform deploys on push to
+   `main` from then on (`deploy_on_push`), so there is no separate CD
+   workflow in this repo.
+3. Migrate:
+   ```bash
+   pnpm db:migrate
+   ```
+   Run it with `DATABASE_URL` pointing at the managed cluster. If the
+   cluster's trusted sources are restricted to the app — they should be —
+   add your own IP temporarily.
+4. **Seed only after the live Stripe Price exists**, with its ID in the
+   environment:
+   ```bash
+   STRIPE_PRICE_ID_PRO=price_live_xxx pnpm db:seed
+   ```
+   The seed writes that value into the Pro plan row. Seed without it and
+   `stripePriceId` is `null`, so every upgrade fails — while the api boots
+   normally and `/health` stays green, because all the Stripe vars are
+   optional in the env schema. Nothing surfaces it until a real customer
+   clicks Upgrade.
+5. Attach the domain and verify. `https://<domain>/api/health` should return
+   `{"status":"ok"}`. Then sign up as a real user on the real domain, upload
+   a document, watch it leave `processing`, and ask it a question.
 
 ## Staging environment
 
-Keep staging and production on fully separate infrastructure, not just
-separate env var values on the same accounts:
+Keep staging and production on separate infrastructure, not just separate
+env var values on the same accounts:
 
-- A separate Neon **branch** (or project) — Neon branches are cheap and
-  give you a realistic copy-on-write staging DB.
-- A separate Upstash Redis database.
-- Clerk's built-in dev/staging instance (a Clerk project has separate
-  test and live instances by default — use the test one for staging).
-- Stripe **test mode** with its own webhook endpoint (test mode has a
-  different signing secret than live mode, even for the same Stripe
-  account).
-- A separate bucket, e.g. `chatwithdoc-documents-staging`, with its own
-  CORS rule for the staging origin.
-- Separate Fly apps (`chatwithdoc-api-staging`, `chatwithdoc-worker-staging`)
-  with their own `fly.toml`s (copy `fly.api.toml`/`fly.worker.toml` and
-  change `app`), or a second `flyctl launch` targeting a staging org/name.
-- A separate Sentry project (or the same project with an `environment` tag
-  — either works; separate projects keep staging noise out of production
-  alerting).
-- `FRONTEND_ORIGIN` set to the *staging* site's origin. It is per
-  environment, and pointing staging at the production origin breaks
-  staging's CORS and auth in exactly the ways described under "Secrets".
+- A separate database cluster (or at minimum a separate database on it).
+- A separate Redis/Valkey instance.
+- Clerk's development instance — a Clerk project has separate development
+  and production instances by default.
+- Stripe **test mode**, with its own webhook endpoint. Test mode has a
+  different signing secret than live mode even within one account.
+- A separate Space, e.g. `chatwithdoc-documents-staging`, with its own CORS
+  rule for the staging origin.
+- A second App Platform app from the same repo on a different branch.
+- `FRONTEND_ORIGIN` set to the *staging* origin. It is per environment.
+- A separate Sentry project, or the same one with an `environment` tag —
+  separate projects keep staging noise out of production alerting.
 
 ## Troubleshooting a bad deploy
 
-- **`/health` doesn't respond**: check `flyctl logs --config fly.api.toml`
-  first — a missing/invalid `DATABASE_URL` or `REDIS_URL` secret is the
-  most common cause (the api fails its Zod env validation at boot and
-  exits immediately, before the HTTP server binds).
-- **Documents stay stuck in `uploaded`/`processing`**: the worker isn't
-  running or can't reach Redis/object storage — check `flyctl logs --config
-  fly.worker.toml`.
-- **Stripe webhooks failing signature verification**: `STRIPE_WEBHOOK_SECRET`
-  doesn't match the endpoint Stripe is actually sending to — each webhook
-  endpoint (test mode, live mode, and any Stripe CLI forwarding) has its
-  own secret.
-- **Every api call from the browser fails CORS, or sign-in never sticks, or
-  paying customers land on `localhost` after checkout**: all three are
-  `FRONTEND_ORIGIN` unset or wrong on the api — see the note under
-  "Secrets". Nothing logs an error for this; the api considers itself
-  healthy throughout.
-- **`POST /documents` 500s with a storage config error**: one of the five
-  `S3_*` secrets is missing — the message names which. If the upload URL is
-  issued but the browser's `PUT` fails, that's the bucket's CORS rule, not
+- **`/api/health` doesn't respond**: check the api component's runtime logs.
+  A missing or invalid `DATABASE_URL` or `REDIS_URL` is the usual cause —
+  those two are the only variables validated as required at boot, and the
+  api exits before binding its HTTP server if either is bad.
+- **`/api/health` 404s but the app is up**: the route prefix isn't being
+  stripped. Check `preserve_path_prefix` is false on the api's `/api` route.
+- **Documents stay stuck in `uploaded`/`processing`**: that's the worker, not
+  the api — check its runtime logs. It either isn't running, can't reach
+  Redis or the Space, or the queue keys are being evicted (see the
+  `noeviction` note above). With `SENTRY_DSN` set on the worker, exhausted
+  retries also file an error tagged `service=worker`.
+- **`POST /api/documents` 500s with a storage config error**: one of the five
+  `S3_*` secrets is missing on the api — the message names which. If the URL
+  is issued but the browser's `PUT` fails, that's the bucket's CORS rule, not
   the api.
+- **Sign-in never sticks, or paying customers land on `localhost` after
+  checkout**: `FRONTEND_ORIGIN` is unset or wrong on the api. Nothing logs an
+  error for this; the api considers itself healthy throughout.
+- **Stripe webhooks failing signature verification**: `STRIPE_WEBHOOK_SECRET`
+  doesn't match the endpoint Stripe is actually sending to — each endpoint
+  (test mode, live mode, any Stripe CLI forwarding) has its own secret. The
+  endpoint's delivery log in the Stripe dashboard shows the failure directly.

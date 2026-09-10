@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-09-08T00:00:00Z",
+  "title": "Design System: ChatWithDoc",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Stone Paper",
+        "canonical": "#e7e7e2",
+        "tonalRamp": ["oklch(20% 0.004 90)", "oklch(30% 0.004 90)", "oklch(42% 0.004 90)", "oklch(54% 0.004 90)", "oklch(66% 0.004 90)", "oklch(78% 0.004 90)", "oklch(88% 0.004 90)", "oklch(95% 0.004 90)"]
+      },
+      "paper-sunk": {
+        "role": "neutral",
+        "displayName": "Sunk Paper",
+        "canonical": "#deded7",
+        "tonalRamp": ["oklch(20% 0.005 95)", "oklch(30% 0.005 95)", "oklch(42% 0.005 95)", "oklch(54% 0.005 95)", "oklch(66% 0.005 95)", "oklch(78% 0.005 95)", "oklch(87% 0.005 95)", "oklch(93% 0.005 95)"]
+      },
+      "paper-raised": {
+        "role": "neutral",
+        "displayName": "Raised Paper",
+        "canonical": "#efefea",
+        "tonalRamp": ["oklch(20% 0.004 90)", "oklch(30% 0.004 90)", "oklch(42% 0.004 90)", "oklch(54% 0.004 90)", "oklch(66% 0.004 90)", "oklch(80% 0.004 90)", "oklch(90% 0.004 90)", "oklch(96% 0.004 90)"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1a1a17",
+        "tonalRamp": ["oklch(16% 0.004 95)", "oklch(24% 0.004 95)", "oklch(34% 0.004 95)", "oklch(44% 0.004 95)", "oklch(56% 0.004 95)", "oklch(68% 0.004 95)", "oklch(82% 0.004 95)", "oklch(94% 0.004 95)"]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Ink Soft",
+        "canonical": "#56564d",
+        "tonalRamp": ["oklch(18% 0.006 100)", "oklch(26% 0.006 100)", "oklch(36% 0.006 100)", "oklch(44% 0.006 100)", "oklch(56% 0.006 100)", "oklch(68% 0.006 100)", "oklch(82% 0.006 100)", "oklch(94% 0.006 100)"]
+      },
+      "ink-faint": {
+        "role": "neutral",
+        "displayName": "Ink Faint",
+        "canonical": "#63635a",
+        "tonalRamp": ["oklch(18% 0.006 100)", "oklch(26% 0.006 100)", "oklch(36% 0.006 100)", "oklch(47% 0.006 100)", "oklch(58% 0.006 100)", "oklch(70% 0.006 100)", "oklch(83% 0.006 100)", "oklch(94% 0.006 100)"]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule Grey",
+        "canonical": "#c3c3b8",
+        "tonalRamp": ["oklch(22% 0.006 100)", "oklch(32% 0.006 100)", "oklch(44% 0.006 100)", "oklch(56% 0.006 100)", "oklch(68% 0.006 100)", "oklch(79% 0.006 100)", "oklch(88% 0.006 100)", "oklch(95% 0.006 100)"]
+      },
+      "rubric": {
+        "role": "primary",
+        "displayName": "Rubric Red",
+        "canonical": "#9e2b25",
+        "tonalRamp": ["oklch(20% 0.08 28)", "oklch(28% 0.11 28)", "oklch(36% 0.13 28)", "oklch(45% 0.14 28)", "oklch(55% 0.15 28)", "oklch(66% 0.13 28)", "oklch(78% 0.09 28)", "oklch(90% 0.04 28)"]
+      },
+      "rubric-wash": {
+        "role": "primary",
+        "displayName": "Rubric Wash",
+        "canonical": "rgba(158, 43, 37, 0.1)",
+        "note": "A 10% alpha tint of Rubric Red. Used for ::selection and the passage highlight only; animated via background-size, never shown as a gradient ramp.",
+        "tonalRamp": ["oklch(20% 0.08 28)", "oklch(28% 0.11 28)", "oklch(36% 0.13 28)", "oklch(45% 0.14 28)", "oklch(55% 0.15 28)", "oklch(66% 0.13 28)", "oklch(78% 0.09 28)", "oklch(90% 0.04 28)"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "The hero collated reading (h1) and the closing statement. Caps out near 2.3rem; weight never above 400. The answer is a text, not a billboard." },
+      "headline": { "displayName": "Headline", "purpose": "Section titles, set in the narrow left marginal column and balanced." },
+      "title": { "displayName": "Title", "purpose": "Plan names (~1.25rem/400). Witness-card and step titles are a smaller 0.9375rem/500 variant." },
+      "body": { "displayName": "Body", "purpose": "EB Garamond base at 1.1875rem/1.6 with oldstyle figures. Steps down to 1.0625rem for section prose, 0.9375rem in the apparatus, 0.8125rem for fine print. Measure held to 68ch / 38rem." },
+      "label": { "displayName": "Region Label", "purpose": "Uppercase Archivo region rubric (APPARATUS / WITNESSES / LINE). Names a list or card stack; never sits above a single heading." },
+      "action": { "displayName": "Action", "purpose": "Archivo 0.875rem/500, 0.025em tracking. Buttons and underlined text links." },
+      "siglum": { "displayName": "Siglum", "purpose": "True small-cap witness mark (A, B, C, Pdf) in the reading face, rubric red. Always rendered as half of a Locator, never bare." },
+      "numeric": { "displayName": "Numeric", "purpose": "Archivo with tabular lining figures. Line numbers, locator page numbers, plan prices." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "ease-apparatus", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "The only easing curve. Exponential ease-out; every transition and Framer transition uses it." },
+      { "name": "settle-reveal", "value": "transform 550ms ease-apparatus (translateY 10px to 0), opacity held at 1", "purpose": "Section reveal on scroll-into-view, once. A position-only settle, never a fade-in; nothing under prefers-reduced-motion." },
+      { "name": "apparatus-rule-draw", "value": "opacity 350ms to 500ms ease-apparatus (0.35 to 1)", "purpose": "The 2px rule fades up while staying full-width at every frame, so a stalled animation never reads as a truncated rule." },
+      { "name": "passage-highlight", "value": "background-size 500ms ease-apparatus (0% to 100% wide)", "purpose": "Rubric-wash sweep across a cited passage when its lemma is active." },
+      { "name": "leader-line", "value": "opacity 350ms ease-apparatus; 2200ms intro draw-all then release", "purpose": "SVG bezier from lemma to cited passage, rubric stroke 1.25px at 0.38 (intro) / 0.7 (active) opacity. Desktop (min-width 768px) only." },
+      { "name": "witness-card-lift", "value": "border-color + transform 300ms ease-apparatus (translateY -2px)", "purpose": "The active witness card's positional nudge. The only motion that reads as elevation; no shadow." },
+      { "name": "reduced-motion", "value": "all animation/transition durations forced to 0.001ms; components also branch to skip transforms", "purpose": "prefers-reduced-motion: content is fully legible with no motion." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "container-max", "value": "72rem" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The primary call to action ('Get started free'). Solid ink, square, hover/focus to rubric.",
+      "html": "<a class=\"ds-btn-primary\" href=\"/sign-up\">Get started free</a>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; background: var(--ink); color: var(--paper); font-family: var(--font-chrome); font-size: 0.875rem; font-weight: 500; letter-spacing: 0.025em; padding: 0.625rem 1.25rem; border: none; border-radius: 0; text-decoration: none; transition: background-color 350ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary:hover { background: var(--rubric); } .ds-btn-primary:focus-visible { background: var(--rubric); outline: 2px solid var(--rubric); outline-offset: 2px; }"
+    },
+    {
+      "name": "Underlined Text Link",
+      "kind": "button",
+      "refersTo": "link-underlined",
+      "description": "Secondary action ('See pricing') and all nav links. No box; a 1px rule underline that shifts to rubric on hover.",
+      "html": "<a class=\"ds-link-underlined\" href=\"/pricing\">See pricing</a>",
+      "css": ".ds-link-underlined { font-family: var(--font-chrome); font-size: 0.875rem; color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-decoration-thickness: 1px; text-underline-offset: 0.25em; transition: color 350ms cubic-bezier(0.16, 1, 0.3, 1), text-decoration-color 350ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-link-underlined:hover { color: var(--rubric); text-decoration-color: var(--rubric); } .ds-link-underlined:focus-visible { outline: 2px solid var(--rubric); outline-offset: 2px; }"
+    },
+    {
+      "name": "Locator",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "A witness citation: siglum and page as one inseparable mark. Every siglum on any surface routes through this; there is no bare-siglum or bare-page form.",
+      "html": "<span class=\"ds-locator\"><span class=\"ds-locator-siglum\">A</span><span class=\"ds-locator-page\">&nbsp;14</span></span>",
+      "css": ".ds-locator { white-space: nowrap; } .ds-locator-siglum { font-family: var(--font-reading); font-variant: small-caps; font-feature-settings: 'smcp' 1, 'c2sc' 1; letter-spacing: 0.06em; color: var(--rubric); } .ds-locator-page { font-family: var(--font-chrome); font-feature-settings: 'tnum' 1, 'lnum' 1; font-variant-numeric: tabular-nums lining-nums; color: var(--rubric); }"
+    },
+    {
+      "name": "Region Rubric Label",
+      "kind": "custom",
+      "refersTo": "region-label",
+      "description": "Uppercase Archivo label that names a region containing a list or card stack (APPARATUS, WITNESSES, LINE). Never placed above a single heading — that is a banned eyebrow.",
+      "html": "<span class=\"ds-region-label\">Apparatus</span>",
+      "css": ".ds-region-label { font-family: var(--font-chrome); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-faint); }"
+    },
+    {
+      "name": "Apparatus Rule",
+      "kind": "custom",
+      "refersTo": "apparatus-rule",
+      "description": "The page's heaviest stroke: a 2px full-width ink bar that separates a reading from its apparatus. Fades up on entry but is full-width at every frame.",
+      "html": "<div class=\"ds-apparatus-rule\"></div>",
+      "css": ".ds-apparatus-rule { width: 100%; height: 2px; background: var(--ink); }"
+    },
+    {
+      "name": "Witness Card",
+      "kind": "card",
+      "refersTo": "card-witness",
+      "description": "A source document in the hero's WITNESSES stack. Raised-paper panel, 1px rule border at rest, promoting to 1px ink border + a 2px lift when its cited lemma is active.",
+      "html": "<article class=\"ds-witness-card\"><header class=\"ds-witness-head\"><span class=\"ds-witness-siglum\">A</span><span class=\"ds-witness-kind\">Journal article</span></header><h3 class=\"ds-witness-title\">Groundwater Recharge in Semi-Arid Basins</h3><p class=\"ds-witness-body\">Across the 2019–2023 water years, managed recharge <span class=\"ds-witness-cite\">averaged 31% of total basin recharge</span>, with the balance from natural mountain-front infiltration.</p><footer class=\"ds-witness-foot\"><span class=\"ds-locator-siglum\">A</span><span class=\"ds-locator-page\">&nbsp;14</span></footer></article>",
+      "css": ".ds-witness-card { background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 0; padding: 1rem; transition: border-color 300ms cubic-bezier(0.16, 1, 0.3, 1), transform 300ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-witness-card:hover { border-color: var(--ink); transform: translateY(-2px); } .ds-witness-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.5rem; } .ds-witness-siglum { font-family: var(--font-reading); font-variant: small-caps; font-feature-settings: 'smcp' 1, 'c2sc' 1; letter-spacing: 0.06em; color: var(--rubric); font-size: 1.05rem; } .ds-witness-kind { font-family: var(--font-chrome); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); } .ds-witness-title { font-family: var(--font-reading); font-size: 0.9375rem; font-weight: 500; line-height: 1.4; color: var(--ink); margin: 0; } .ds-witness-body { font-family: var(--font-reading); font-size: 0.8125rem; line-height: 1.6; color: var(--ink-soft); margin: 0.5rem 0 0; } .ds-witness-cite { background: linear-gradient(to right, var(--rubric-wash), var(--rubric-wash)) no-repeat; background-size: 100% 100%; } .ds-witness-foot { margin-top: 0.625rem; font-family: var(--font-chrome); font-feature-settings: 'tnum' 1, 'lnum' 1; font-size: 0.6875rem; color: var(--rubric); } .ds-locator-siglum { font-family: var(--font-reading); font-variant: small-caps; font-feature-settings: 'smcp' 1, 'c2sc' 1; letter-spacing: 0.06em; color: var(--rubric); } .ds-locator-page { font-family: var(--font-chrome); font-feature-settings: 'tnum' 1, 'lnum' 1; color: var(--rubric); }"
+    },
+    {
+      "name": "Apparatus Entry",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "One numbered row of the apparatus register: 'lemma ] reading' followed by a Locator, ':' between competing readings. An unsupported lemma shows a drawn-absence bracket instead.",
+      "html": "<li class=\"ds-app-entry\"><span class=\"ds-app-num\">01</span><span class=\"ds-app-text\"><span class=\"ds-app-lemma\">roughly a third of the basin’s replenishment</span><span class=\"ds-app-bracket\">]</span>31% of total recharge, 2019–2023 mean <span class=\"ds-locator-siglum\">A</span><span class=\"ds-locator-page\">&nbsp;14</span><span class=\"ds-app-sep\">:</span>39%, including in-lieu deliveries <span class=\"ds-locator-siglum\">C</span><span class=\"ds-locator-page\">&nbsp;31</span></span></li>",
+      "css": ".ds-app-entry { display: grid; grid-template-columns: 2ch 1fr; column-gap: 0.75rem; font-family: var(--font-reading); font-size: 0.9375rem; line-height: 1.4; list-style: none; } .ds-app-num { font-family: var(--font-chrome); font-feature-settings: 'tnum' 1, 'lnum' 1; font-size: 0.6875rem; color: var(--ink-faint); padding-top: 0.15rem; } .ds-app-text { color: var(--ink-soft); } .ds-app-lemma { color: var(--ink); } .ds-app-bracket { margin: 0 0.375rem; color: var(--ink-faint); } .ds-app-sep { margin: 0 0.25rem; color: var(--ink-faint); } .ds-locator-siglum { font-family: var(--font-reading); font-variant: small-caps; font-feature-settings: 'smcp' 1, 'c2sc' 1; letter-spacing: 0.06em; color: var(--rubric); } .ds-locator-page { font-family: var(--font-chrome); font-feature-settings: 'tnum' 1, 'lnum' 1; color: var(--rubric); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Variorum",
+    "overview": "The page is built as a critical edition of a text: a printed apparatus criticus, where every phrase of the answer carries the exact document and page it was drawn from, and where sources disagree both readings are set side by side. The mood is scholarly, quiet, and exact - a cool stone-grey leaf of paper, near-black ink, and a single rubric red used the way a real edition uses red: for sigla and locators, never for emphasis or decoration. Nothing floats. There are no shadows, no gradients, no glass, no glow. Depth is three tones of paper and hairline rules. The layout reads like a scholar's page: a running head at the top, a line-number rail down the far-left margin, section titles set in a narrow marginal column, and the body held to a book measure. The type does the persuading - an old-style garalde for the reading and true small-cap sigla, a grotesque for the furniture (labels, line numbers, buttons, plan facts) with tabular lining figures. The signature is the hero collation: a worked answer whose bracketed phrases are lemmas keyed to a live apparatus and three synthetic source cards, stitched together on load by thin red leader lines. Confirmed rejections: the category's dark hero, the gradient headline, the floating chat bubble, spotlight/beam chrome, and the opposite reflex of a bare white input box on an empty page. No big-display billboard type. No colored fills or borders at rest.",
+    "keyCharacteristics": [
+      "Cool stone paper (#e7e7e2), near-black ink, one rubric red - restrained.",
+      "Two faces: EB Garamond for the reading and sigla; Archivo for all chrome.",
+      "Hairlines and tonal paper only; zero shadows anywhere in the build.",
+      "Every corner is square (0 radius), everywhere.",
+      "Rubric red is provenance and live interaction state - never decoration.",
+      "Absence is drawn: an unsupported claim shows an explicit empty bracket and a dagger."
+    ],
+    "rules": [
+      { "name": "The Rubric Rule", "body": "Rubric red marks provenance or live interaction, nothing else. Audit test: freeze the page with no pointer over it - the only red on screen is sigla, page locators, the one active line-number, and leader lines. Any red fill, red border, or red heading at rest is a violation.", "section": "colors" },
+      { "name": "The Two Inks Rule", "body": "ink-soft and ink-faint look almost identical; their roles are not. ink-soft is for text a reader must actually read. ink-faint is for labels, numbers, and marks that frame the text. Never set a paragraph in ink-faint.", "section": "colors" },
+      { "name": "The Floor-Token Rule", "body": "ink-faint (#63635a) clears 4.5:1 only on paper (4.90:1), paper-raised, and paper-sunk (exactly 4.50:1). It must not be placed on any ground darker than paper-sunk. New surfaces that introduce a darker panel tint that token from ink or the panel hue instead.", "section": "colors" },
+      { "name": "The Text-Not-Billboard Rule", "body": "Display type tops out around 2.3rem against a 1.1875rem body. The answer is a text to be read, not a headline to be shown. Do not introduce hero type above ~2.3rem or a display weight above 400.", "section": "typography" },
+      { "name": "The Region Rubric Rule", "body": "The uppercase Archivo label names a region - a list, a card stack, a rail. It never sits above a single heading. The world originally had a fourth rubric, READING, above the h1; it was removed as an eyebrow-above-heading and must not come back. No kickers, no eyebrows.", "section": "typography" },
+      { "name": "The One Locator Rule", "body": "A siglum and its page number are one inseparable mark (A 14), rendered only through the shared Locator primitive, so it reads identically in the apparatus, the witness cards, and the disagreement panel. There is no API for a bare siglum or a bare page.", "section": "typography" },
+      { "name": "The Hairlines-Only Rule", "body": "Separation and depth come from a 1px rule or a one-step paper tone change. No shadow, no gradient (the passage-highlight gradient is a flat wash animated by background-size, not a visible ramp), no glass, no glow, no colored border-left accent.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep rubric red to provenance marks (sigla, locators, active line-key, leader lines, passage wash) and live interaction state (hover, focus, selection).",
+      "Do render every siglum + page through the shared Locator primitive as one inseparable small-cap mark.",
+      "Do convey depth with a one-step paper tone (#deded7 / #e7e7e2 / #efefea) and 1px hairlines; promote a container with a 1px ink border, nothing more.",
+      "Do set the reading, sigla, and section headings in EB Garamond; set labels, line numbers, page numbers, buttons, and plan facts in Archivo with tabular lining figures.",
+      "Do keep every corner square (border-radius: 0).",
+      "Do draw absence explicitly - an empty bracket and a dagger - and mark citation state with weight or a glyph, never color.",
+      "Do animate from an already-legible state: hold text at full opacity and move position only; keep the apparatus rule full-width at every frame.",
+      "Do theme browser surfaces from the palette (selection = rubric-wash, caret and focus ring = rubric, scrollbar = rule on paper-sunk)."
+    ],
+    "donts": [
+      "Don't use rubric red as a fill, a border, a heading color, or an icon color at rest, or 'for emphasis' anywhere.",
+      "Don't place a kicker or eyebrow above a heading; the region rubric labels a list or card stack, never a single heading. READING above the h1 was removed and does not return.",
+      "Don't add a shadow, gradient, glass blur, glow, or a colored border-left.",
+      "Don't grow display type past ~2.3rem or use a display weight above 400 - the answer is a text, not a billboard.",
+      "Don't set body or paragraph copy in ink-faint, and don't put ink-faint on any ground darker than paper-sunk.",
+      "Don't substitute a Unicode glyph or emoji for an icon. This build ships no icon system - its ], angle brackets, dagger, colon are typographic content in the reading face. A future surface that needs an icon draws it as SVG in one consistent stroke.",
+      "Don't give every section its own entrance animation; the hero collation is the authored moment. Section reveals are a position-only settle, not a fade-in.",
+      "Don't build the page as a grid of same-size icon + heading + text cards."
+    ]
+  }
+}

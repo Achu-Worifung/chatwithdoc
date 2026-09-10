@@ -24,7 +24,7 @@ bottom for the exact fixes).
   pnpm --version   # should print 10.33.0
   ```
 - **Docker Desktop** (for local Postgres + Redis) — or your own local
-  Postgres 16 with the `pgvector` extension and Redis 7, see step 3.
+  Postgres 16 with the `pgvector` extension and Redis 7, see step 4.
 
 ## 2. Clone and install
 
@@ -73,19 +73,44 @@ Get-Service | Where-Object { $_.Name -like "*postgres*" }
 ```
 
 If something's running, either stop it (`Stop-Service <name>`, if you don't
-need it) or move Docker's Postgres to a different host port — edit
-`docker-compose.yml`'s postgres service to `"5433:5432"`, then update
-`DATABASE_URL` in **both** `.env` and `packages\db\.env` to
-`...@localhost:5433/chatwithdoc`, then `docker compose up -d` again.
+need it) or move Docker's Postgres to a different host port. Doing the
+latter is **three edits that must agree** — miss one and you get a P1000
+auth error (missed `packages\db\.env`) or `API: unreachable` in the web UI
+(missed the root `.env`):
 
-## 5. Migrate + seed the database
+1. `docker-compose.yml` → postgres service `ports:` to `"5433:5432"`
+2. root `.env` → `DATABASE_URL=...@localhost:5433/chatwithdoc`
+3. `packages\db\.env` → the **same** `DATABASE_URL` (Prisma CLI + the
+   generated client both read this file, not the root `.env`)
+
+Then `docker compose up -d` again. All three must name the same port; a
+fresh clone ships all three on `5432`.
+
+## 5. Build the shared packages
+
+The three apps import from `packages/*` (`@chatwithdoc/db`, `@chatwithdoc/shared-types`,
+`@chatwithdoc/storage`) via their built `dist/` output, and `@chatwithdoc/db`
+additionally needs its generated Prisma client. `pnpm dev` (step 7) runs the
+Turborepo `dev` task, which does **not** build these first — so build them once
+by hand now:
+
+```powershell
+pnpm --filter @chatwithdoc/shared-types --filter @chatwithdoc/storage --filter @chatwithdoc/db build
+```
+
+(`@chatwithdoc/db`'s build script runs `prisma generate` for you, so a separate
+`pnpm db:generate` isn't needed here.) Skipping this makes `pnpm dev` fail with
+`Cannot find module '@chatwithdoc/db'` and the API never comes up — see
+Troubleshooting.
+
+## 6. Migrate + seed the database
 
 ```powershell
 pnpm db:migrate     # applies packages/db/prisma/migrations/
 pnpm db:seed        # seeds the Free/Pro Plan rows billing depends on
 ```
 
-## 6. Run the apps
+## 7. Run the apps
 
 ```powershell
 pnpm dev
@@ -105,7 +130,7 @@ curl http://localhost:4000/health
 # {"status":"ok"}
 ```
 
-## 7. What works out of the box vs. what needs real API keys
+## 8. What works out of the box vs. what needs real API keys
 
 `apps/api` boots fine with only `DATABASE_URL`/`REDIS_URL` set — the vars
 below are validated lazily, only when that specific feature is actually
@@ -144,7 +169,27 @@ Docker container — see step 4's native-Postgres note. Rule it out with:
 docker exec -it chatwithdoc-postgres-1 psql -U chatwithdoc -d chatwithdoc -c "SELECT 1;"
 ```
 If that succeeds, the container's credentials are fine and it's a port
-collision, not a Docker/compose problem.
+collision, not a Docker/compose problem. If you remapped the container to
+`5433`, this specific error usually means `packages\db\.env` still says
+`5432` (it's a separate file from the root `.env` — all three edits in
+step 4 have to agree).
+
+**`pnpm dev` → API not listening on :4000 / web UI shows `API: unreachable`**
+`apps/api` crashed on startup — scroll up in the `pnpm dev` output for the
+real error. Two common ones:
+- `Cannot find module '@chatwithdoc/db'` (or `@chatwithdoc/shared-types`,
+  `@chatwithdoc/storage`), tens of TS errors, then `nest` never starts the
+  server — the shared packages aren't built. Run step 5.
+- `PrismaClientInitializationError` / `P1000` from `PrismaService.onModuleInit`
+  — the API can't reach Postgres. Same root cause as the `db:migrate` P1000
+  above (wrong port in a `.env`, or the container isn't up); the API reads
+  the **root** `.env`'s `DATABASE_URL`, and the generated Prisma client also
+  picks up `packages\db\.env`, so both must point at the right port.
+
+Verify the fix without the browser:
+```powershell
+curl http://localhost:4000/health   # {"status":"ok"}
+```
 
 **Documents stay stuck in `uploaded`/`processing` forever**
 `apps/worker` isn't running (check the `pnpm dev` output for a worker

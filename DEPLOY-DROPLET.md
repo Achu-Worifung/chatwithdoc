@@ -82,10 +82,20 @@ becomes annoying.
 
 ## Backups
 
-Nothing here is managed. At minimum, cron a nightly `pg_dump` off the
-droplet (e.g. to the same Spaces bucket) — a droplet has no automatic
-database backup the way DO's managed Postgres does. Not set up yet: add
-when there's real user data worth losing sleep over.
+Nothing here is managed by DigitalOcean — `scripts/backup-db.sh` covers it:
+`pg_dump` via `docker exec` (no extra tooling on the host), gzipped, uploaded
+to the same Spaces bucket under a `backups/` prefix, local copies pruned
+after 7 days (remote ones are left to accumulate — cheap for SQL dumps; add
+a Spaces lifecycle rule later if that ever needs capping).
+
+Installed as a nightly cron job on the droplet:
+
+```bash
+chmod +x /root/chatwithdoc/scripts/backup-db.sh
+(crontab -l 2>/dev/null; echo "0 3 * * * /root/chatwithdoc/scripts/backup-db.sh >> /var/log/chatwithdoc-backup.log 2>&1") | crontab -
+```
+
+Restore: `gunzip -c chatwithdoc-<stamp>.sql.gz | docker exec -i chatwithdoc-postgres-1 psql -U chatwithdoc chatwithdoc` (pull the file from Spaces first if it's not on the droplet locally).
 
 ## Troubleshooting
 

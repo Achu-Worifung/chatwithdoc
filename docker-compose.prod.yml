@@ -1,0 +1,91 @@
+# Single-droplet production stack. Postgres/Redis are the same images as
+# docker-compose.yml (local dev) but with no host ports published — only
+# Caddy is reachable from outside. Object storage stays on DO Spaces
+# (S3_* vars in .env.production point there), so there's no minio service
+# here. See DEPLOY-DROPLET.md.
+#
+# Build + start: docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# Migrate:       docker compose -f docker-compose.prod.yml --env-file .env.production run --rm api pnpm --filter @chatwithdoc/db db:migrate
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - chatwithdoc_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - chatwithdoc_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    env_file: .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    restart: unless-stopped
+    env_file: .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+    restart: unless-stopped
+    env_file: .env.production
+    depends_on:
+      - api
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - chatwithdoc_caddy_data:/data
+      - chatwithdoc_caddy_config:/config
+    depends_on:
+      - web
+      - api
+
+volumes:
+  chatwithdoc_postgres_data:
+  chatwithdoc_redis_data:
+  chatwithdoc_caddy_data:
+  chatwithdoc_caddy_config:

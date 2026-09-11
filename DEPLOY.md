@@ -1,5 +1,11 @@
 # Deploying chatwithdoc
 
+> **This is not the live deploy path.** Production runs on a single droplet
+> — see `DEPLOY-DROPLET.md`. This file's third-party setup steps (Clerk,
+> OpenAI, Stripe, Sentry) still apply verbatim; its App Platform/managed-
+> database steps do not — kept here in case that's worth switching back to
+> later (more $/mo, less to operate yourself).
+
 Target is **DigitalOcean**: App Platform for all three components, managed
 Postgres and Redis/Valkey, Spaces for object storage.
 

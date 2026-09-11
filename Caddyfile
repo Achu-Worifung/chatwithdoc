@@ -1,0 +1,16 @@
+# Caddy gets HTTPS for trydocchat.com automatically (Let's Encrypt) as long
+# as DNS points here and 80/443 are open — no cert config needed.
+#
+# handle_path strips the matched prefix before proxying, same as App
+# Platform's preserve_path_prefix: false in .do/app.yaml — so Nest's own
+# routes (/documents, /health, /webhooks/stripe) match unchanged on the api.
+
+trydocchat.com, www.trydocchat.com {
+	handle_path /api/* {
+		reverse_proxy api:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

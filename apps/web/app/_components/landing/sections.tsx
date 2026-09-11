@@ -85,7 +85,7 @@ export function Disagreement() {
       <div className="grid gap-x-12 gap-y-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <Reveal className="max-w-measure font-reading text-[1.0625rem] leading-relaxed text-ink-soft">
           <p>
-            ChatWithDoc does not quietly reconcile a conflict or pick the
+            TryDocChat does not quietly reconcile a conflict or pick the
             newer number. It sets the disputed reading as a lemma and lists
             every witness beneath it, each with the page it came from.
           </p>

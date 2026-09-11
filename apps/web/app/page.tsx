@@ -16,11 +16,11 @@ import { SiteFooter, SiteHeader } from './_components/landing/site-chrome';
 const JSON_LD = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
-  name: 'ChatWithDoc',
+  name: 'TryDocChat',
   applicationCategory: 'BusinessApplication',
   operatingSystem: 'Web',
   description:
-    'Upload a document and ask it questions. ChatWithDoc retrieves the relevant passages ' +
+    'Upload a document and ask it questions. TryDocChat retrieves the relevant passages ' +
     'and answers with citations back to the exact page.',
   offers: [
     { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'USD' },

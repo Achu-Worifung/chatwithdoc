@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     url: '/pricing',
-    title: 'ChatWithDoc Pricing',
+    title: 'TryDocChat Pricing',
     description:
       'Free plan with 5 documents and 50 messages a month, or Pro at $19/mo for 200 documents, ' +
       '10GB of storage, and 2,000 messages a month.',

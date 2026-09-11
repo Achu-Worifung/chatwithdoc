@@ -9,7 +9,7 @@ function RunningHead({ className }: { className?: string }) {
       href="/"
       className={`font-reading text-[0.9375rem] uppercase tracking-[0.18em] text-ink transition-colors hover:text-rubric ${className ?? ''}`}
     >
-      ChatWithDoc
+      TryDocChat
     </Link>
   );
 }
@@ -30,7 +30,7 @@ export function SiteFooter() {
     <footer className="border-t border-rule">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-5 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-8">
         <p className="font-chrome text-xs uppercase tracking-[0.14em] text-ink-faint">
-          © {new Date().getFullYear()} ChatWithDoc
+          © {new Date().getFullYear()} TryDocChat
         </p>
         <div className="flex items-center gap-6 font-chrome text-sm text-ink-soft">
           <Link href="/pricing" className="underline decoration-rule underline-offset-4 hover:text-rubric hover:decoration-rubric">

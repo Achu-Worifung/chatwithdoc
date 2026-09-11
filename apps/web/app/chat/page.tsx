@@ -10,6 +10,7 @@ export default function ConversationsPage() {
   const api = useApiClient();
   const [conversations, setConversations] = useState<ConversationDto[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -17,6 +18,19 @@ export default function ConversationsPage() {
       .then(setConversations)
       .catch((err: Error) => setError(err.message));
   }, [api]);
+
+  const handleDelete = async (id: string) => {
+    setDeletingId(id);
+    setError(null);
+    try {
+      await api.del(`/conversations/${id}`);
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-paper">
@@ -44,31 +58,41 @@ export default function ConversationsPage() {
           </p>
         ) : (
           <ul className="mt-8">
-            {conversations.map((c) => (
-              <li key={c.id}>
-                <Link
-                  href={`/chat/${c.id}`}
-                  className="block border-t border-rule py-4 transition-colors hover:bg-paper-raised"
+            {conversations.map((c) => {
+              const docs = c.documentTitles.join(', ');
+              return (
+                <li
+                  key={c.id}
+                  className="flex items-start gap-4 border-t border-rule transition-colors hover:bg-paper-raised"
                 >
-                  <span className="block font-reading text-[1.0625rem] leading-snug text-ink">
-                    {c.title ?? 'Untitled conversation'}
-                  </span>
-                  {c.documentTitles.length > 0 && (
-                    <span className="mt-0.5 block font-reading text-[0.9375rem] text-ink-soft">
-                      {c.documentTitles.join(', ')}
+                  <Link href={`/chat/${c.id}`} className="block flex-1 py-4">
+                    <span className="block font-reading text-[1.0625rem] leading-snug text-ink">
+                      {c.title ?? 'Untitled conversation'}
                     </span>
-                  )}
-                  <span className="mt-1 block tnum text-xs text-ink-faint">
-                    Updated{' '}
-                    {new Date(c.updatedAt).toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'short',
-                      day: 'numeric',
-                    })}
-                  </span>
-                </Link>
-              </li>
-            ))}
+                    {docs && docs !== c.title && (
+                      <span className="mt-0.5 block font-reading text-[0.9375rem] text-ink-soft">
+                        {docs}
+                      </span>
+                    )}
+                    <span className="mt-1 block tnum text-xs text-ink-faint">
+                      Updated{' '}
+                      {new Date(c.updatedAt).toLocaleDateString('en-US', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </span>
+                  </Link>
+                  <button
+                    onClick={() => void handleDelete(c.id)}
+                    disabled={deletingId === c.id}
+                    className="shrink-0 py-4 font-chrome text-xs uppercase tracking-label text-ink-faint transition-colors hover:text-rubric disabled:opacity-40"
+                  >
+                    {deletingId === c.id ? 'Deleting…' : 'Delete'}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </main>

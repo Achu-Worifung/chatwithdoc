@@ -49,7 +49,7 @@ export class MessagesController {
       return;
     }
 
-    await this.chatService.saveUserMessage(conversationId, dto.content);
+    await this.chatService.saveUserMessage(conversationId, dto.content, history.length === 0);
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -86,12 +86,16 @@ export class MessagesController {
         full += delta;
         writeEvent(res, { type: 'delta', content: delta });
       }
+      // Only surface sources when the answer actually cited them. Retrieval
+      // returns 8 chunks for any message (a greeting included) — without this
+      // gate every reply shows a misleading "Sources (8)".
+      const cited = /\[\d+\]/.test(full) ? chunks : [];
       const saved = await this.chatService.saveAssistantMessage(
         conversationId,
         full,
-        chunks.map((c) => c.id),
+        cited.map((c) => c.id),
       );
-      writeEvent(res, { type: 'done', messageId: saved.id, sources: this.chatService.chunksToSources(chunks) });
+      writeEvent(res, { type: 'done', messageId: saved.id, sources: this.chatService.chunksToSources(cited) });
       // Fire-and-forget: keep this conversation's rolling summary fresh for any
       // other conversation that links to it. Never blocks or fails the response.
       void this.chatService.maybeRefreshConversationSummary(conversationId);

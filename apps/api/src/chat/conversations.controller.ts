@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import type { ConversationDto, MessageDto } from '@chatwithdoc/shared-types';
 import type { User } from '@chatwithdoc/db';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -29,6 +29,12 @@ export class ConversationsController {
   @Get(':id/messages')
   listMessages(@CurrentUser() user: User, @Param('id') id: string): Promise<MessageDto[]> {
     return this.chatService.listMessages(user, id);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  remove(@CurrentUser() user: User, @Param('id') id: string): Promise<void> {
+    return this.chatService.deleteConversation(user, id);
   }
 
   @Patch(':id/documents')

@@ -31,6 +31,8 @@ export default function ChatPage() {
   const [conversation, setConversation] = useState<ConversationDto | null>(null);
   const [allDocuments, setAllDocuments] = useState<DocumentDto[]>([]);
   const [allConversations, setAllConversations] = useState<ConversationDto[]>([]);
+  const [docsLoaded, setDocsLoaded] = useState(false);
+  const [convosLoaded, setConvosLoaded] = useState(false);
   const [docPickerOpen, setDocPickerOpen] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [docBusy, setDocBusy] = useState(false);
@@ -61,19 +63,22 @@ export default function ChatPage() {
       .catch(() => {
         /* non-critical — only used for placeholder text + chips */
       });
-    api
-      .get<ConversationDto[]>('/conversations')
-      .then(setAllConversations)
-      .catch(() => {
-        /* non-critical — only feeds the "link a conversation" picker */
-      });
-    api
-      .get<DocumentDto[]>('/documents')
-      .then(setAllDocuments)
-      .catch(() => {
-        /* non-critical — only feeds the "add document" picker */
-      });
+    // The full /documents and /conversations lists feed the "add document" /
+    // "link a conversation" pickers only — loaded lazily on first open so the
+    // chat page doesn't pull every conversation on every visit.
   }, [conversationId]);
+
+  const loadDocs = useCallback(() => {
+    if (docsLoaded) return;
+    setDocsLoaded(true);
+    api.get<DocumentDto[]>('/documents').then(setAllDocuments).catch(() => setDocsLoaded(false));
+  }, [api, docsLoaded]);
+
+  const loadConvos = useCallback(() => {
+    if (convosLoaded) return;
+    setConvosLoaded(true);
+    api.get<ConversationDto[]>('/conversations').then(setAllConversations).catch(() => setConvosLoaded(false));
+  }, [api, convosLoaded]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -215,7 +220,13 @@ export default function ChatPage() {
 
       <main className="mx-auto flex w-full max-w-measure flex-1 flex-col px-5 sm:px-8">
         <div className="border-b border-rule py-4">
-          <h1 className="font-reading text-[1.25rem] leading-tight tracking-[-0.01em] text-ink">
+          <Link
+            href="/chat"
+            className="font-chrome text-xs uppercase tracking-label text-ink-faint transition-colors hover:text-ink"
+          >
+            ‹ Conversations
+          </Link>
+          <h1 className="mt-1 font-reading text-[1.25rem] leading-tight tracking-[-0.01em] text-ink">
             {conversation?.title ?? 'Chat'}
           </h1>
           {conversation && (
@@ -241,8 +252,11 @@ export default function ChatPage() {
                 </span>
               ))}
               <button
-                onClick={() => setDocPickerOpen((o) => !o)}
-                disabled={docBusy || unattachedDocs.length === 0}
+                onClick={() => {
+                  loadDocs();
+                  setDocPickerOpen((o) => !o);
+                }}
+                disabled={docBusy || (docsLoaded && unattachedDocs.length === 0)}
                 className="border border-rule px-2 py-0.5 font-chrome text-xs text-ink-faint transition-colors hover:border-ink hover:text-ink disabled:opacity-30"
               >
                 ＋ Add document
@@ -295,8 +309,11 @@ export default function ChatPage() {
                 </span>
               ))}
               <button
-                onClick={() => setLinkPickerOpen((o) => !o)}
-                disabled={docBusy || linkableConvs.length === 0 || linkedConvs.length >= 3}
+                onClick={() => {
+                  loadConvos();
+                  setLinkPickerOpen((o) => !o);
+                }}
+                disabled={docBusy || linkedConvs.length >= 3 || (convosLoaded && linkableConvs.length === 0)}
                 title={linkedConvs.length >= 3 ? 'A conversation can reference at most 3 others' : undefined}
                 className="border border-rule px-2 py-0.5 font-chrome text-xs text-ink-faint transition-colors hover:border-ink hover:text-ink disabled:opacity-30"
               >

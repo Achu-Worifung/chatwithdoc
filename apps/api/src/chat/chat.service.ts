@@ -522,17 +522,32 @@ export class ChatService {
     return messages.reverse();
   }
 
-  async saveUserMessage(conversationId: string, content: string): Promise<Message> {
+  async saveUserMessage(conversationId: string, content: string, isFirst = false): Promise<Message> {
     const message = await this.prisma.client.message.create({
       data: { conversationId, role: 'user', content, citedChunkIds: [] },
     });
     // Touch the conversation so the chat list's "Updated <date>" reflects
     // activity, not just creation. Cosmetic — never fail a send over it (and
     // this runs before SSE headers go out, outside the controller's try/catch).
+    // On the first message, also promote it to the title: the filename seed is
+    // meaningless once a document has several conversations on it.
     await this.prisma.client.conversation
-      .update({ where: { id: conversationId }, data: { updatedAt: new Date() } })
+      .update({
+        where: { id: conversationId },
+        data: {
+          updatedAt: new Date(),
+          ...(isFirst ? { title: content.trim().replace(/\s+/g, ' ').slice(0, 80) } : {}),
+        },
+      })
       .catch(() => {});
     return message;
+  }
+
+  /** Cascades at the DB level to messages, conversation_documents, and
+   * conversation_links (both directions). */
+  async deleteConversation(user: User, conversationId: string): Promise<void> {
+    await this.getOwnedConversation(user, conversationId);
+    await this.prisma.client.conversation.delete({ where: { id: conversationId } });
   }
 
   async saveAssistantMessage(

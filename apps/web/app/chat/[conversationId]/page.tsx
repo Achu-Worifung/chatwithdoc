@@ -16,12 +16,20 @@ import { isLimitExceededError, useApiClient } from '@/lib/use-api-client';
 import { streamChatMessage } from '@/lib/chat-stream';
 import { citationExportFilename, formatCitationMarkdown } from '@/lib/format-citation';
 import { AppHeader } from '../../_components/app-header';
+import { DocumentViewer } from '../../_components/document-viewer';
 
 interface DisplayMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   sources?: SourceSnippetDto[];
+}
+
+interface ViewerTarget {
+  documentId: string;
+  documentFilename: string;
+  pageNumber: number;
+  highlightRects: SourceSnippetDto['highlightRects'];
 }
 
 export default function ChatPage() {
@@ -42,8 +50,21 @@ export default function ChatPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [limitExceeded, setLimitExceeded] = useState(false);
+  const [viewerTarget, setViewerTarget] = useState<ViewerTarget | null>(null);
   const [copyStatus, setCopyStatus] = useState<{ messageId: string; ok: boolean } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const loadDocs = useCallback(() => {
+    if (docsLoaded) return;
+    setDocsLoaded(true);
+    api.get<DocumentDto[]>('/documents').then(setAllDocuments).catch(() => setDocsLoaded(false));
+  }, [api, docsLoaded]);
+
+  const loadConvos = useCallback(() => {
+    if (convosLoaded) return;
+    setConvosLoaded(true);
+    api.get<ConversationDto[]>('/conversations').then(setAllConversations).catch(() => setConvosLoaded(false));
+  }, [api, convosLoaded]);
 
   useEffect(() => {
     api
@@ -65,22 +86,19 @@ export default function ChatPage() {
       .catch(() => {
         /* non-critical — only used for placeholder text + chips */
       });
-    // The full /documents and /conversations lists feed the "add document" /
-    // "link a conversation" pickers only — loaded lazily on first open so the
-    // chat page doesn't pull every conversation on every visit.
-  }, [conversationId]);
-
-  const loadDocs = useCallback(() => {
-    if (docsLoaded) return;
+    // Documents are loaded eagerly (not lazily like conversations below) —
+    // sources need allDocuments on first render to know which citations are
+    // PDFs and clickable; waiting for the "Add document" picker to load it
+    // left every citation inert until that picker was opened once. Fetched
+    // directly here rather than via loadDocs (below) so this effect doesn't
+    // depend on that callback's identity, which changes once docsLoaded
+    // flips and would otherwise re-run this effect and re-fetch messages.
     setDocsLoaded(true);
     api.get<DocumentDto[]>('/documents').then(setAllDocuments).catch(() => setDocsLoaded(false));
-  }, [api, docsLoaded]);
-
-  const loadConvos = useCallback(() => {
-    if (convosLoaded) return;
-    setConvosLoaded(true);
-    api.get<ConversationDto[]>('/conversations').then(setAllConversations).catch(() => setConvosLoaded(false));
-  }, [api, convosLoaded]);
+    // The full /conversations list feeds the "link a conversation" picker
+    // only — loaded lazily on first open so the chat page doesn't pull every
+    // conversation on every visit.
+  }, [conversationId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -395,10 +413,32 @@ export default function ChatPage() {
                       Sources ({m.sources.length})
                     </summary>
                     <ul className="mt-3 flex flex-col gap-3 border-t border-rule pt-3">
-                      {m.sources.map((s) => (
+                      {m.sources.map((s) => {
+                        // The viewer renders a real PDF via react-pdf — only
+                        // offer it for sources that are actually a PDF page.
+                        const canView =
+                          s.pageNumber != null &&
+                          allDocuments.find((d) => d.id === s.documentId)?.mimeType === 'application/pdf';
+                        return (
                         <li key={s.chunkId} className="border-l border-rule pl-3">
                           <p className="font-reading text-[0.9375rem] text-ink">
-                            {s.documentFilename}
+                            {canView ? (
+                              <button
+                                onClick={() =>
+                                  setViewerTarget({
+                                    documentId: s.documentId,
+                                    documentFilename: s.documentFilename,
+                                    pageNumber: s.pageNumber!,
+                                    highlightRects: s.highlightRects,
+                                  })
+                                }
+                                className="underline decoration-rule underline-offset-4 transition-colors hover:decoration-rubric hover:text-rubric"
+                              >
+                                {s.documentFilename}
+                              </button>
+                            ) : (
+                              s.documentFilename
+                            )}
                             {s.pageNumber != null && (
                               <span className="tnum text-rubric">&ensp;p. {s.pageNumber}</span>
                             )}
@@ -412,7 +452,8 @@ export default function ChatPage() {
                             {s.snippet}
                           </p>
                         </li>
-                      ))}
+                        );
+                      })}
                     </ul>
                   </details>
                 )}
@@ -442,6 +483,16 @@ export default function ChatPage() {
           )}
           <div ref={bottomRef} />
         </div>
+
+        {viewerTarget && (
+          <DocumentViewer
+            documentId={viewerTarget.documentId}
+            documentFilename={viewerTarget.documentFilename}
+            pageNumber={viewerTarget.pageNumber}
+            highlightRects={viewerTarget.highlightRects}
+            onClose={() => setViewerTarget(null)}
+          />
+        )}
 
         {error && (
           <p className="border-t border-rule py-3 font-reading text-[0.9375rem] text-rubric">

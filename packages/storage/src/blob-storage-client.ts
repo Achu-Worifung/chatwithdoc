@@ -55,6 +55,12 @@ export class BlobStorageClient {
     return getSignedUrl(this.s3, command, { expiresIn: expiresInMinutes * 60 });
   }
 
+  /** Presigned GET for the browser's document viewer — short-lived, re-requested on each open. */
+  generateDownloadUrl(blobKey: string, expiresInMinutes = 10): Promise<string> {
+    const command = new GetObjectCommand({ Bucket: this.bucket, Key: blobKey });
+    return getSignedUrl(this.s3, command, { expiresIn: expiresInMinutes * 60 });
+  }
+
   /**
    * Direct backend upload (bypasses the presigned-URL browser upload flow) —
    * used by the ingestion load-test script, which needs to seed fixture blobs

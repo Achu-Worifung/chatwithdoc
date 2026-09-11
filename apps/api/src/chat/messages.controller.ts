@@ -86,10 +86,13 @@ export class MessagesController {
         full += delta;
         writeEvent(res, { type: 'delta', content: delta });
       }
-      // Only surface sources when the answer actually cited them. Retrieval
-      // returns 8 chunks for any message (a greeting included) — without this
-      // gate every reply shows a misleading "Sources (8)".
-      const cited = /\[\d+\]/.test(full) ? chunks : [];
+      // Surface sources when the answer cited them inline, or — since the
+      // model doesn't reliably add bracket citations to whole-document
+      // synthesis answers — when the retrieved chunks were relevant at all.
+      // Retrieval returns 8 chunks for any message (a greeting included);
+      // chunksAreRelevant is what keeps a greeting from showing a misleading
+      // "Sources (8)".
+      const cited = /\[\d+\]/.test(full) || this.chatService.chunksAreRelevant(chunks) ? chunks : [];
       const saved = await this.chatService.saveAssistantMessage(
         conversationId,
         full,

@@ -43,6 +43,10 @@ export class ObjectStorageService {
     return this.getClient().generateUploadUrl(blobKey, contentType);
   }
 
+  generateDownloadUrl(blobKey: string, expiresInMinutes?: number): Promise<string> {
+    return this.getClient().generateDownloadUrl(blobKey, expiresInMinutes);
+  }
+
   delete(blobKey: string): Promise<void> {
     return this.getClient().delete(blobKey);
   }

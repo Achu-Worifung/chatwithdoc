@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { buildDocumentBlobKey, getFileExtension } from '@chatwithdoc/storage';
-import type { CreateDocumentResponse, DocumentDto } from '@chatwithdoc/shared-types';
+import type { CreateDocumentResponse, DocumentDto, DocumentViewUrlResponse } from '@chatwithdoc/shared-types';
 import type { Document, User } from '@chatwithdoc/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { ObjectStorageService } from '../storage/object-storage.service';
 import { IngestionQueueService } from '../queue/ingestion-queue.service';
 import { EntitlementsService } from '../billing/entitlements.service';
 import type { CreateDocumentDto } from './dto/create-document.dto';
+
+// Short enough that a leaked/cached URL is worthless quickly, long enough
+// that the viewer doesn't need to re-fetch mid-session for one document.
+const VIEW_URL_EXPIRY_MINUTES = 10;
 
 function toDto(document: Document): DocumentDto {
   return {
@@ -101,6 +105,13 @@ export class DocumentsService {
 
   async get(user: User, documentId: string): Promise<DocumentDto> {
     return toDto(await this.getOwned(user, documentId));
+  }
+
+  /** Signed GET for the citation viewer to render the original file client-side. */
+  async getViewUrl(user: User, documentId: string): Promise<DocumentViewUrlResponse> {
+    const document = await this.getOwned(user, documentId);
+    const url = await this.objectStorage.generateDownloadUrl(document.blobKey, VIEW_URL_EXPIRY_MINUTES);
+    return { url, expiresAt: new Date(Date.now() + VIEW_URL_EXPIRY_MINUTES * 60_000).toISOString() };
   }
 
   async remove(user: User, documentId: string): Promise<void> {

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type {
   ConversationDto,
   ConversationLinkDto,
+  HighlightRect,
   MessageDto,
   SourceSnippetDto,
 } from '@chatwithdoc/shared-types';
@@ -47,6 +48,7 @@ interface RetrievedChunk {
   documentFilename: string;
   content: string;
   pageNumber: number | null;
+  highlightRects: HighlightRect[] | null;
   chunkIndex: number;
   distance: number;
   /** Title of the linked conversation this chunk's document came through, if
@@ -650,7 +652,8 @@ export class ChatService {
       this.prisma.client.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`,
       this.prisma.client.$queryRaw<RetrievedChunk[]>`
         SELECT dc.id, dc.document_id AS "documentId", d.filename AS "documentFilename",
-               dc.content, dc.page_number AS "pageNumber", dc.chunk_index AS "chunkIndex",
+               dc.content, dc.page_number AS "pageNumber", dc.highlight_rects AS "highlightRects",
+               dc.chunk_index AS "chunkIndex",
                (dc.embedding <=> ${queryEmbeddingLiteral}::vector)::float8 AS distance
         FROM document_chunks dc
         JOIN documents d ON d.id = dc.document_id
@@ -660,7 +663,8 @@ export class ChatService {
       `,
       this.prisma.client.$queryRaw<RetrievedChunk[]>`
         SELECT dc.id, dc.document_id AS "documentId", d.filename AS "documentFilename",
-               dc.content, dc.page_number AS "pageNumber", dc.chunk_index AS "chunkIndex",
+               dc.content, dc.page_number AS "pageNumber", dc.highlight_rects AS "highlightRects",
+               dc.chunk_index AS "chunkIndex",
                (dc.embedding <=> ${queryEmbeddingLiteral}::vector)::float8 AS distance
         FROM document_chunks dc
         JOIN documents d ON d.id = dc.document_id
@@ -791,6 +795,18 @@ export class ChatService {
     }
   }
 
+  /**
+   * Whether retrieved chunks are worth surfacing as sources, independent of
+   * whether the model actually dropped bracket citations into its answer —
+   * it reliably does for claim-by-claim answers but not for whole-document
+   * synthesis ("what is this about?"), which would otherwise hide sources
+   * on a perfectly good, context-grounded answer. Same distance threshold
+   * buildPrompt uses to decide whether to trust the context at all.
+   */
+  chunksAreRelevant(chunks: RetrievedChunk[]): boolean {
+    return chunks.length > 0 && Math.min(...chunks.map((c) => c.distance)) <= LOW_CONFIDENCE_DISTANCE;
+  }
+
   chunksToSources(chunks: RetrievedChunk[]): SourceSnippetDto[] {
     return chunks.map((c) => ({
       chunkId: c.id,
@@ -799,6 +815,7 @@ export class ChatService {
       pageNumber: c.pageNumber,
       snippet: c.content.slice(0, SOURCE_SNIPPET_LENGTH),
       viaConversationTitle: c.viaConversationTitle ?? null,
+      highlightRects: c.highlightRects ?? null,
     }));
   }
 
@@ -822,10 +839,17 @@ export class ChatService {
     const [, rows] = await this.prisma.client.$transaction([
       this.prisma.client.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`,
       this.prisma.client.$queryRaw<
-        Array<{ id: string; documentId: string; documentFilename: string; pageNumber: number | null; content: string }>
+        Array<{
+          id: string;
+          documentId: string;
+          documentFilename: string;
+          pageNumber: number | null;
+          highlightRects: HighlightRect[] | null;
+          content: string;
+        }>
       >`
         SELECT dc.id, dc.document_id AS "documentId", d.filename AS "documentFilename",
-               dc.page_number AS "pageNumber", dc.content
+               dc.page_number AS "pageNumber", dc.highlight_rects AS "highlightRects", dc.content
         FROM document_chunks dc
         JOIN documents d ON d.id = dc.document_id
         WHERE dc.user_id = ${userId} AND dc.id = ANY(${uniqueIds})
@@ -842,6 +866,7 @@ export class ChatService {
           pageNumber: r.pageNumber,
           snippet: r.content.slice(0, SOURCE_SNIPPET_LENGTH),
           viaConversationTitle: viaTitleByDocId?.get(r.documentId) ?? null,
+          highlightRects: r.highlightRects ?? null,
         },
       ]),
     );

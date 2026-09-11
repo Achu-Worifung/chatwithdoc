@@ -76,6 +76,11 @@ export interface DocumentChunk {
   /** Ready to embed and store — heading prefix already applied when enabled. */
   text: string;
   heading: string | null;
+  /** `text` without the heading prefix — the literal piece produced by
+   * chunkText, before any heading was prepended. Used to locate the chunk's
+   * span in the source page text for highlight-rect matching (see
+   * highlight-rects.ts); embedding/storage should keep using `text`. */
+  body: string;
 }
 
 export interface ChunkDocumentOptions extends ChunkTextOptions {
@@ -140,13 +145,13 @@ export function chunkDocument(text: string, options: ChunkDocumentOptions = {}):
         headingPrefix && section.heading
           ? `${section.heading}${HEADING_SEPARATOR}${piece}`
           : piece;
-      out.push({ text: withHeading, heading: section.heading });
+      out.push({ text: withHeading, heading: section.heading, body: piece });
     }
   }
 
   if (out.length === 0) {
     for (const piece of chunkText(text, options)) {
-      out.push({ text: piece, heading: null });
+      out.push({ text: piece, heading: null, body: piece });
     }
   }
 

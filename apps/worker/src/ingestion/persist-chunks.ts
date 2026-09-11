@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@chatwithdoc/db';
 import { countTokens } from './chunk-text';
+import type { HighlightRect } from './highlight-rects';
 
 export interface ChunkToPersist {
   documentId: string;
@@ -8,6 +9,7 @@ export interface ChunkToPersist {
   chunkIndex: number;
   content: string;
   pageNumber: number | null;
+  highlightRects: HighlightRect[] | null;
   embedding: number[];
 }
 
@@ -40,12 +42,13 @@ export async function persistChunks(
       const id = randomUUID();
       const embeddingLiteral = toVectorLiteral(chunk.embedding);
       const tokenCount = countTokens(chunk.content);
+      const highlightRectsLiteral = chunk.highlightRects ? JSON.stringify(chunk.highlightRects) : null;
       return prisma.$executeRaw`
         INSERT INTO document_chunks
-          (id, document_id, user_id, chunk_index, content, page_number, embedding, token_count, created_at)
+          (id, document_id, user_id, chunk_index, content, page_number, highlight_rects, embedding, token_count, created_at)
         VALUES
           (${id}, ${chunk.documentId}, ${chunk.userId}, ${chunk.chunkIndex}, ${chunk.content},
-           ${chunk.pageNumber}, ${embeddingLiteral}::vector, ${tokenCount}, now())
+           ${chunk.pageNumber}, ${highlightRectsLiteral}::jsonb, ${embeddingLiteral}::vector, ${tokenCount}, now())
       `;
     }),
   ]);

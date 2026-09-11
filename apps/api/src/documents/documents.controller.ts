@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { CreateDocumentResponse, DocumentDto } from '@chatwithdoc/shared-types';
+import type { CreateDocumentResponse, DocumentDto, DocumentViewUrlResponse } from '@chatwithdoc/shared-types';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { User } from '@chatwithdoc/db';
 import { DocumentsService } from './documents.service';
@@ -34,6 +34,11 @@ export class DocumentsController {
   @Get(':id')
   get(@CurrentUser() user: User, @Param('id') id: string): Promise<DocumentDto> {
     return this.documentsService.get(user, id);
+  }
+
+  @Get(':id/view-url')
+  getViewUrl(@CurrentUser() user: User, @Param('id') id: string): Promise<DocumentViewUrlResponse> {
+    return this.documentsService.getViewUrl(user, id);
   }
 
   @Delete(':id')

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useAuth } from '@clerk/nextjs';
 import type {
   ConversationDto,
@@ -16,7 +17,12 @@ import { isLimitExceededError, useApiClient } from '@/lib/use-api-client';
 import { streamChatMessage } from '@/lib/chat-stream';
 import { citationExportFilename, formatCitationMarkdown } from '@/lib/format-citation';
 import { AppHeader } from '../../_components/app-header';
-import { DocumentViewer } from '../../_components/document-viewer';
+// react-pdf/pdfjs-dist touch `window` at module scope, which crashes SSR —
+// ssr: false keeps this out of the server bundle entirely.
+const DocumentViewer = dynamic(
+  () => import('../../_components/document-viewer').then((m) => m.DocumentViewer),
+  { ssr: false },
+);
 
 interface DisplayMessage {
   id: string;

@@ -36,6 +36,10 @@ RUN pnpm turbo run build --filter=@chatwithdoc/web...
 FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+# corepack enable in the installer stage only sets up shims there — this is
+# a fresh stage (just `/app` copied over), so `pnpm` isn't on PATH without
+# doing it again here.
+RUN corepack enable
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 chatwithdoc
 USER chatwithdoc
 COPY --from=installer --chown=chatwithdoc:nodejs /app .

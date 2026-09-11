@@ -113,7 +113,7 @@ export const STEPS: { lemma: string; gloss: string }[] = [
   {
     lemma: 'Read the apparatus.',
     gloss:
-      'The answer streams in with every clause keyed to the page it came from — and marked plainly when nothing in your documents supports it.',
+      'The AI’s answer streams in with every clause keyed to the page it came from — and marked plainly when nothing in your documents supports it.',
   },
 ];
 

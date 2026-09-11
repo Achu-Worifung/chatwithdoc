@@ -20,7 +20,7 @@ const JSON_LD = {
   applicationCategory: 'BusinessApplication',
   operatingSystem: 'Web',
   description:
-    'Upload a document and ask it questions. TryDocChat retrieves the relevant passages ' +
+    'Upload a document and ask it questions. TryDocChat’s AI retrieves the relevant passages ' +
     'and answers with citations back to the exact page.',
   offers: [
     { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'USD' },

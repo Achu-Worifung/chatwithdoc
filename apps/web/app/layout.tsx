@@ -21,7 +21,7 @@ const archivo = Archivo({
 
 const SITE_NAME = 'TryDocChat';
 const SITE_DESCRIPTION =
-  'Upload a PDF, Word doc, or presentation and ask it questions. TryDocChat finds the ' +
+  'Upload a PDF, Word doc, or presentation and ask it questions. TryDocChat’s AI finds the ' +
   'relevant passages and answers with citations back to the exact page, so you never have ' +
   'to take its word for it.';
 

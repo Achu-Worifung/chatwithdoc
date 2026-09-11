@@ -14,6 +14,7 @@ import type {
 } from '@chatwithdoc/shared-types';
 import { isLimitExceededError, useApiClient } from '@/lib/use-api-client';
 import { streamChatMessage } from '@/lib/chat-stream';
+import { citationExportFilename, formatCitationMarkdown } from '@/lib/format-citation';
 import { AppHeader } from '../../_components/app-header';
 
 interface DisplayMessage {
@@ -41,6 +42,7 @@ export default function ChatPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [limitExceeded, setLimitExceeded] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<{ messageId: string; ok: boolean } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -83,6 +85,31 @@ export default function ChatPage() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  const handleCopyAnswer = useCallback(async (m: DisplayMessage) => {
+    try {
+      await navigator.clipboard.writeText(formatCitationMarkdown(m));
+      setCopyStatus({ messageId: m.id, ok: true });
+    } catch {
+      // Clipboard permission can be denied (browser prompt dismissed,
+      // non-secure context) — Download stays available as a fallback.
+      setCopyStatus({ messageId: m.id, ok: false });
+    }
+    setTimeout(() => setCopyStatus((s) => (s?.messageId === m.id ? null : s)), 2000);
+  }, []);
+
+  const handleDownloadAnswer = useCallback(
+    (m: DisplayMessage) => {
+      const blob = new Blob([formatCitationMarkdown(m)], { type: 'text/markdown' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = citationExportFilename(conversationId, m.id);
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+    [conversationId],
+  );
 
   const handleSend = useCallback(async () => {
     const content = input.trim();
@@ -388,6 +415,27 @@ export default function ChatPage() {
                       ))}
                     </ul>
                   </details>
+                )}
+
+                {m.content && (
+                  <div className="mt-3 flex items-center gap-4">
+                    <button
+                      onClick={() => void handleCopyAnswer(m)}
+                      className="font-chrome text-xs uppercase tracking-label text-ink-faint transition-colors hover:text-ink-soft"
+                    >
+                      {copyStatus?.messageId === m.id
+                        ? copyStatus.ok
+                          ? 'Copied — sources included'
+                          : 'Copy failed — try Download'
+                        : 'Copy with sources'}
+                    </button>
+                    <button
+                      onClick={() => handleDownloadAnswer(m)}
+                      className="font-chrome text-xs uppercase tracking-label text-ink-faint transition-colors hover:text-ink-soft"
+                    >
+                      Download .md
+                    </button>
+                  </div>
                 )}
               </div>
             ),

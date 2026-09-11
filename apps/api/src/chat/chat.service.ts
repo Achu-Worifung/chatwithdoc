@@ -165,7 +165,10 @@ export class ChatService {
 
   async listConversations(user: User): Promise<ConversationDto[]> {
     const conversations = await this.prisma.client.conversation.findMany({
-      where: { userId: user.id },
+      // A conversation is created as soon as documents are picked, before any
+      // question is asked (chat/new redirects to /chat/:id immediately) — so
+      // an abandoned pick would otherwise show up as an empty thread here.
+      where: { userId: user.id, messages: { some: {} } },
       include: { documents: { include: { document: true } } },
       orderBy: { updatedAt: 'desc' },
     });

@@ -30,12 +30,14 @@ export interface UsageDto {
   maxStorageBytes: number;
 }
 
-export interface CreateCheckoutSessionRequest {
+export interface CreateSubscriptionRequest {
   planId: string;
 }
 
-export interface CheckoutSessionResponse {
-  url: string;
+/** clientSecret is a PaymentIntent client secret, confirmed client-side via
+ * Stripe's Payment Element — see apps/web/app/checkout/page.tsx. */
+export interface SubscriptionIntentResponse {
+  clientSecret: string;
 }
 
 export interface PortalSessionResponse {

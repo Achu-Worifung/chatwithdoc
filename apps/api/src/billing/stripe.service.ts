@@ -18,7 +18,13 @@ export class StripeService {
     if (!apiKey) {
       throw new InternalServerErrorException('Stripe is not configured (missing STRIPE_SECRET_KEY)');
     }
-    this.client = new Stripe(apiKey);
+    // Pinned explicitly: the webhook endpoint (Stripe dashboard/API) is
+    // created with this same version. Stripe payload shapes change between
+    // versions (e.g. Subscription.current_period_start/end moved onto
+    // subscription items in a later version than this) — if the SDK's
+    // default ever silently bumps past what the endpoint sends, webhook
+    // parsing breaks quietly. Bump both together, deliberately.
+    this.client = new Stripe(apiKey, { apiVersion: '2025-02-24.acacia' });
     return this.client;
   }
 

@@ -107,10 +107,9 @@ This document is the plan to hand to an implementation agent in phases; no code 
 
 ### 3.5 Subscription / Billing
 1. Pricing page (public) renders tiers from `GET /plans` — limits live in the backend, not hardcoded in the frontend.
-2. "Upgrade" → `POST /billing/checkout-session` → backend creates a Stripe Checkout Session (`client_reference_id` = internal user id) → frontend redirects to Stripe.
-3. Stripe webhook `POST /webhooks/stripe` (signature-verified, raw body) is the **only** writer of plan/subscription state:
-   - `checkout.session.completed` → upsert `subscriptions` (plan, status, period dates, Stripe IDs).
-   - `customer.subscription.updated` → sync upgrade/downgrade/past_due.
+2. "Upgrade" → `POST /billing/subscribe` → backend creates the Stripe Subscription directly (`payment_behavior: default_incomplete`, customer tagged via `metadata.userId`) and writes the local `subscriptions` row itself → frontend confirms payment against a Payment Element it renders on its own `/checkout` page (no Stripe-hosted Checkout page).
+3. Stripe webhook `POST /webhooks/stripe` (signature-verified, raw body, API version pinned to match the SDK) then syncs subsequent state:
+   - `customer.subscription.updated` → sync incomplete→active, upgrade/downgrade/past_due.
    - `customer.subscription.deleted` → downgrade to Free.
    - `invoice.payment_failed` → mark `past_due`.
    - `invoice.paid` → also a natural point to reset the period's `usage_counters` row, since it aligns exactly to the user's billing cycle.
@@ -151,7 +150,7 @@ Base: `/v1`. All authenticated routes require `Authorization: Bearer <clerk-jwt>
 
 - **Documents**: `POST /documents` (request upload), `POST /documents/:id/confirm`, `GET /documents`, `GET /documents/:id`, `DELETE /documents/:id`
 - **Conversations/Chat**: `POST /conversations`, `GET /conversations`, `GET /conversations/:id`, `DELETE /conversations/:id`, `GET /conversations/:id/messages`, `POST /conversations/:id/messages` (SSE stream response, final event carries message id + sources)
-- **Plans/Billing**: `GET /plans` (public), `GET /billing/subscription`, `POST /billing/checkout-session`, `POST /billing/portal-session`, `POST /webhooks/stripe` (Stripe-signature verified, no JWT guard)
+- **Plans/Billing**: `GET /plans` (public), `GET /billing/subscription`, `POST /billing/subscribe`, `POST /billing/portal-session`, `POST /webhooks/stripe` (Stripe-signature verified, no JWT guard)
 - **Usage**: `GET /usage` (current period vs. limits, drives in-app usage meter)
 
 SSE is preferred over WebSockets for chat streaming — traffic is one long server→client stream per request, not bidirectional, and every serverless-friendly host supports it without extra ports.

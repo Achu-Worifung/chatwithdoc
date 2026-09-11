@@ -146,7 +146,7 @@ export const PLAN_READINGS: PlanReading[] = [
   },
   {
     name: 'Pro',
-    price: '$19',
+    price: '$18.99',
     cadence: 'per month',
     lines: ['200 documents', '10 GB of storage', '2,000 messages a month'],
     cta: { label: 'See full pricing', href: '/pricing' },

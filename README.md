@@ -64,7 +64,7 @@ actually used, until you add its keys.
 | [Clerk](https://clerk.com) (auth) | `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Sign-in redirects work, but no real session is ever created — every protected API route returns 401 |
 | [OpenAI](https://platform.openai.com) | `OPENAI_API_KEY` | Document ingestion fails at the embedding step; chat requests 500 |
 | S3-compatible storage ([Spaces](https://www.digitalocean.com/products/spaces), S3, MinIO) | `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET` | `POST /documents` 500s (can't issue an upload URL) |
-| [Stripe](https://stripe.com) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO` | Everyone stays on the Free plan; `POST /billing/checkout-session` 500s |
+| [Stripe](https://stripe.com) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Everyone stays on the Free plan; `POST /billing/subscribe` 500s |
 | [Sentry](https://sentry.io) | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | No error tracking — apps behave identically otherwise |
 
 Each service's client is constructed lazily and only throws when a request

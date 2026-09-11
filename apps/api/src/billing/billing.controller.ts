@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
-import type { CheckoutSessionResponse, PortalSessionResponse, SubscriptionDto } from '@chatwithdoc/shared-types';
+import type { PortalSessionResponse, SubscriptionDto, SubscriptionIntentResponse } from '@chatwithdoc/shared-types';
 import type { User } from '@chatwithdoc/db';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { BillingService } from './billing.service';
-import { CreateCheckoutSessionDto } from './dto/create-checkout-session.dto';
+import { CreateSubscriptionDto } from './dto/create-subscription.dto';
 
 @Controller('billing')
 export class BillingController {
@@ -14,12 +14,12 @@ export class BillingController {
     return this.billingService.getSubscription(user);
   }
 
-  @Post('checkout-session')
-  createCheckoutSession(
+  @Post('subscribe')
+  createSubscriptionIntent(
     @CurrentUser() user: User,
-    @Body() dto: CreateCheckoutSessionDto,
-  ): Promise<CheckoutSessionResponse> {
-    return this.billingService.createCheckoutSession(user, dto.planId);
+    @Body() dto: CreateSubscriptionDto,
+  ): Promise<SubscriptionIntentResponse> {
+    return this.billingService.createSubscriptionIntent(user, dto.planId);
   }
 
   @Post('portal-session')

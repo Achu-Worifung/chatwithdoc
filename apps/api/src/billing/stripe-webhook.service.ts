@@ -10,7 +10,7 @@ import { StripeService } from './stripe.service';
  * map the ones without a direct match to whichever of ours has the same
  * practical effect (no active billing access).
  */
-function mapStripeStatus(status: Stripe.Subscription.Status): SubscriptionStatus {
+export function mapStripeStatus(status: Stripe.Subscription.Status): SubscriptionStatus {
   switch (status) {
     case 'active':
       return 'active';

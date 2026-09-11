@@ -2,12 +2,9 @@
 
 import { type ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ClerkLoaded, ClerkLoading, SignedIn, SignedOut } from '@clerk/nextjs';
-import type {
-  CheckoutSessionResponse,
-  CreateCheckoutSessionRequest,
-  PlanDto,
-} from '@chatwithdoc/shared-types';
+import type { PlanDto } from '@chatwithdoc/shared-types';
 import { useApiClient } from '@/lib/use-api-client';
 import { Reveal } from '../_components/landing/primitives';
 
@@ -35,7 +32,7 @@ const PLAN_COPY: Record<
   },
   pro: {
     name: 'Pro',
-    price: '$19',
+    price: '$18.99',
     cadence: 'per month',
     published: [
       { label: 'Documents', value: '200' },
@@ -91,10 +88,9 @@ function PlanCta({
 
 export function PlanEditions() {
   const api = useApiClient();
+  const router = useRouter();
   const [plans, setPlans] = useState<PlanDto[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [checkingOut, setCheckingOut] = useState<string | null>(null);
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -102,19 +98,6 @@ export function PlanEditions() {
       .then(setPlans)
       .catch(() => setLoadFailed(true));
   }, []);
-
-  const handleUpgrade = async (planId: string) => {
-    setCheckingOut(planId);
-    setCheckoutError(null);
-    try {
-      const body: CreateCheckoutSessionRequest = { planId };
-      const { url } = await api.post<CheckoutSessionResponse>('/billing/checkout-session', body);
-      window.location.href = url;
-    } catch (err) {
-      setCheckoutError(err instanceof Error ? err.message : String(err));
-      setCheckingOut(null);
-    }
-  };
 
   return (
     <section className="mx-auto w-full max-w-6xl px-5 sm:px-8">
@@ -181,11 +164,10 @@ export function PlanEditions() {
                         signedIn={
                           <button
                             type="button"
-                            onClick={() => void handleUpgrade(id)}
-                            disabled={checkingOut === id}
+                            onClick={() => router.push(`/checkout?plan=${id}`)}
                             className={primaryButton}
                           >
-                            {checkingOut === id ? 'Redirecting…' : 'Upgrade to Pro'}
+                            Upgrade to Pro
                           </button>
                         }
                       />
@@ -196,11 +178,6 @@ export function PlanEditions() {
             })}
           </div>
 
-          {checkoutError && (
-            <p className="mt-5 max-w-measure font-reading text-[0.9375rem] italic leading-relaxed text-ink-soft">
-              That didn’t go through — {checkoutError}. Try again, or open Manage billing below.
-            </p>
-          )}
           {loadFailed && (
             <p className="mt-5 font-reading text-[0.8125rem] italic text-ink-faint">
               Showing published figures; live limits couldn’t be loaded.

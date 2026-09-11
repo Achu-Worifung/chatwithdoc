@@ -35,7 +35,7 @@ const config: Config = {
         siglum: '0.06em',
       },
       maxWidth: {
-        measure: '68ch',
+        measure: '72ch',
         reading: '38rem',
       },
       transitionTimingFunction: {

@@ -69,6 +69,11 @@ services:
         NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY}
     restart: unless-stopped
     env_file: .env.production
+    environment:
+      # .env.production's PORT=4000 is for the api — override it here, or
+      # `next start` picks it up too and listens on 4000, leaving nothing on
+      # the 3000 Caddy proxies to.
+      PORT: "3000"
     depends_on:
       - api
 

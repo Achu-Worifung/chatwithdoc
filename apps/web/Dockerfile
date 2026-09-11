@@ -36,13 +36,12 @@ RUN pnpm turbo run build --filter=@chatwithdoc/web...
 FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production
-# corepack enable in the installer stage only sets up shims there — this is
-# a fresh stage (just `/app` copied over), so `pnpm` isn't on PATH without
-# doing it again here. `prepare --activate` (not just `enable`) fetches and
-# caches the actual pnpm binary at build time — otherwise corepack downloads
-# it from the registry on every container start, a runtime network
-# dependency this image shouldn't have.
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+# A real global install, not `corepack enable` — corepack's cache lives
+# under the build user's (root's) $HOME, but this container runs as the
+# unprivileged chatwithdoc user below with a different $HOME, so it missed
+# that cache and re-downloaded pnpm from the registry on every container
+# start. A plain global install has no such path dependency.
+RUN npm install -g pnpm@10.33.0
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 chatwithdoc
 USER chatwithdoc
 COPY --from=installer --chown=chatwithdoc:nodejs /app .

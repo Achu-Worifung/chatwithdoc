@@ -336,17 +336,22 @@ help.
 
 ---
 
-## 5. Decisions needed from you
+## 5. Decisions
 
-1. **Brand:** `PRODUCT.md` locks the name *TryDocChat*. Do you rebrand for the
-   elder-law buyer, or run a separate brand on the same codebase?
-2. **Keep the doc-chat product alive?** Recommendation: freeze it behind a flag
-   and don't maintain both.
-3. **OCR engine:** decide after the Phase 0 eval, not before.
-4. **Hosting:** stay on DigitalOcean (fine with managed DB + staging), or move
-   to AWS/Azure because it's easier to answer security questionnaires there?
-5. **Pilot scope:** is 4–6 weeks to a manually invoiced pilot acceptable before
-   building self-serve billing?
+Decided (2026-09-23):
+
+1. **Brand:** keep *TryDocChat*. No rebrand.
+2. **Doc-chat product:** freeze it behind a flag. Don't maintain both.
+3. **Hosting:** stay on DigitalOcean. Move to managed Postgres + a staging
+   environment there.
+4. **Pilot billing:** invoice by hand. Self-serve Stripe billing (Phase 5) waits
+   until after the pilot.
+
+Still open:
+
+- **OCR engine:** decide after the Phase 0 eval.
+- **Security posture:** SSNs, account numbers, OpenAI data handling, retention.
+  Under discussion; settle it before Phase 1 starts.
 
 ## 6. Top risks
 

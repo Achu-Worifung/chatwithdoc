@@ -36,6 +36,11 @@ export class BlobStorageClient {
         secretAccessKey: config.secretAccessKey,
       },
       forcePathStyle: config.forcePathStyle ?? false,
+      // SDK >=3.729 defaults to WHEN_SUPPORTED, which bakes the CRC32 of an
+      // empty body into presigned PUT URLs — the browser's real file then
+      // fails the checksum and Spaces rejects it (surfacing as a CORS error).
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
     this.bucket = config.bucket;
   }
